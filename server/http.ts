@@ -73,10 +73,15 @@ export function cookie(name: string, value: string, maxAgeSeconds: number, secur
   return parts.join('; ')
 }
 
-export function clientIp(req: IncomingMessage, trustProxy: boolean): string {
-  if (trustProxy) {
-    const forwarded = req.headers['x-forwarded-for']
-    const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0].trim()
+/**
+ * The visitor's address. Behind a proxy that's what the proxy wrote in `header`
+ * (the first address, if it's a list). A header is only believed when the
+ * server was told to expect one: anyone can send a header.
+ */
+export function clientIp(req: IncomingMessage, header: string | null): string {
+  if (header) {
+    const value = req.headers[header]
+    const first = (Array.isArray(value) ? value[0] : value)?.split(',')[0].trim()
     if (first) return first
   }
   return req.socket.remoteAddress ?? 'unknown'

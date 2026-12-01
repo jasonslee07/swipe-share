@@ -104,7 +104,7 @@ All optional in development. Copy `.env.example` to `.env` to change them.
 | `EMAIL_DOMAINS` | Who can sign in. Defaults to `umd.edu,terpmail.umd.edu`.                               |
 | `DATABASE_PATH` | Where the SQLite file goes.                                                            |
 | `VAPID_SUBJECT` | A `mailto:` or URL that push services can contact you at.                              |
-| `TRUST_PROXY`   | Set to `1` behind a reverse proxy so rate limits see real client addresses.            |
+| `TRUST_PROXY`   | Behind a proxy, the header with the visitor's address. `1` means `X-Forwarded-For`.    |
 
 ## Deploying
 
@@ -127,9 +127,41 @@ The same settings can go in a `.env` file instead.
   that push subscriptions are tied to.
 - If there's a proxy in front, turn off response buffering for `/api/events` and
   give it a long read timeout. That's the live connection. Also set
-  `TRUST_PROXY=1`, or every visitor looks like the same address to the rate
-  limits.
+  `TRUST_PROXY` to the header the proxy puts the visitor's address in, or every
+  visitor looks like the same address to the rate limits. Pick a header the
+  proxy always writes itself, like `X-Real-IP` with nginx. `TRUST_PROXY=1` reads
+  `X-Forwarded-For`, which most proxies only add to, so a visitor can fake it.
 - Run a single instance. Live connections and rate limits are kept in memory.
+
+### On Fly.io
+
+`Dockerfile` and `fly.toml` set this up on [Fly.io](https://fly.io) as one small
+machine that stays on, with the database on a volume. You need a Fly account
+and [flyctl](https://fly.io/docs/flyctl/install/). From this folder:
+
+```
+fly auth login
+fly apps create swipeshare
+fly secrets set SMTP_URL="smtps://user:pass@smtp.example.com" MAIL_FROM="SwipeShare <you@your-domain>"
+fly deploy --ha=false
+```
+
+That puts the app at `https://swipeshare.fly.dev`. From then on, `fly deploy`
+updates it from whatever is in this folder.
+
+- App names are unique across all of Fly. If `swipeshare` is taken, pick another
+  and put it in `fly.toml` in two places, `app` and `APP_URL`, before deploying.
+- The first deploy creates the volume the database lives on. Fly keeps a daily
+  snapshot of it for five days.
+- There has to be exactly one machine, because live connections are kept in
+  memory. `--ha=false` keeps Fly from starting a spare, and `fly.toml` keeps the
+  one from being stopped when nobody's connected.
+- No mail account yet? Run `fly secrets set MAIL_TO_CONSOLE=1` instead of the
+  mail line, and the codes show up in `fly logs`. That only works for trying it
+  out yourself: nobody else can read your logs.
+- For your own domain, run `fly certs add your-domain`, change `APP_URL` in
+  `fly.toml` to match, and deploy. Sign-in breaks if the two don't match.
+- `fly logs` shows what the server prints. `fly status` shows whether it's up.
 
 ## Known limits
 

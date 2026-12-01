@@ -22,8 +22,11 @@ export type Config = {
   mailFrom: string
   /** Contact URL or mailto: that push services can reach the operator at. */
   vapidSubject: string
-  /** Behind a reverse proxy: read the client address from X-Forwarded-For. */
-  trustProxy: boolean
+  /**
+   * Behind a reverse proxy: the header it puts the visitor's address in, in
+   * lower case. Null means no proxy, so the visitor is whoever connected.
+   */
+  clientIpHeader: string | null
 }
 
 const REPOSITORY = 'https://github.com/jasonslee07/swipe-share'
@@ -36,6 +39,13 @@ function contactFor(appUrl: string | null): string {
   if (!appUrl) return REPOSITORY
   const url = new URL(appUrl)
   return url.protocol === 'https:' && url.hostname !== 'localhost' ? appUrl : REPOSITORY
+}
+
+/** TRUST_PROXY is the name of a header. `1` is short for the usual one. */
+function proxyHeader(value: string | undefined): string | null {
+  const name = value?.trim().toLowerCase()
+  if (!name) return null
+  return name === '1' ? 'x-forwarded-for' : name
 }
 
 export function loadConfig(
@@ -55,6 +65,6 @@ export function loadConfig(
     smtpUrl: env.SMTP_URL || null,
     mailFrom: env.MAIL_FROM || 'SwipeShare <no-reply@localhost>',
     vapidSubject: env.VAPID_SUBJECT || contactFor(appUrl),
-    trustProxy: env.TRUST_PROXY === '1',
+    clientIpHeader: proxyHeader(env.TRUST_PROXY),
   }
 }

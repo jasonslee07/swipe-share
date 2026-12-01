@@ -19,7 +19,7 @@ const baseConfig: Config = {
   smtpUrl: null,
   mailFrom: 'SwipeShare <test@example.com>',
   vapidSubject: 'mailto:test@example.com',
-  trustProxy: false,
+  clientIpHeader: null,
 }
 
 type Reply<T> = { status: number; body: T & { error?: string } }
@@ -250,6 +250,41 @@ test('one address can only be sent so many codes', async (t) => {
     api.wait(CODE_RESEND_GAP)
   }
   assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429])
+})
+
+test('behind a proxy, sign-in attempts are counted against the address the proxy reports', async (t) => {
+  const api = await start(t, { clientIpHeader: 'fly-client-ip' })
+  const attempt = (headers: Record<string, string>) =>
+    api.client().call('POST', '/api/auth/verify', { email: 'testudo@umd.edu', code: '000000' }, headers)
+
+  // One visitor, claiming to be someone new each time in a header the proxy doesn't vouch for.
+  const statuses: number[] = []
+  for (let i = 0; i < 31; i++) {
+    const reply = await attempt({ 'Fly-Client-IP': '203.0.113.7', 'X-Forwarded-For': `198.51.100.${i}` })
+    statuses.push(reply.status)
+  }
+  assert.deepEqual(statuses, [...Array<number>(30).fill(400), 429])
+
+  // Someone else isn't held back by them.
+  const other = await attempt({ 'Fly-Client-IP': '203.0.113.8' })
+  assert.equal(other.status, 400)
+})
+
+test('with no proxy, sending those headers doesn’t get around the limit', async (t) => {
+  const api = await start(t)
+  const statuses: number[] = []
+  for (let i = 0; i < 31; i++) {
+    const reply = await api
+      .client()
+      .call(
+        'POST',
+        '/api/auth/verify',
+        { email: 'testudo@umd.edu', code: '000000' },
+        { 'Fly-Client-IP': `203.0.113.${i}`, 'X-Forwarded-For': `198.51.100.${i}` },
+      )
+    statuses.push(reply.status)
+  }
+  assert.deepEqual(statuses, [...Array<number>(30).fill(400), 429])
 })
 
 test('everything past sign-in needs a session', async (t) => {

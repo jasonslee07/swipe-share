@@ -1,0 +1,4 @@
+# Read on Linux when the image is built, so these keep Unix line endings even in
+# a Windows checkout.
+Dockerfile text eol=lf
+.dockerignore text eol=lf
