@@ -51,7 +51,11 @@ server.listen(config.port, config.host, () => {
   console.log()
 })
 
+let closing = false
+
 async function shutDown() {
+  if (closing) return
+  closing = true
   app.close()
   await vite.close()
   server.close()
@@ -61,3 +65,5 @@ async function shutDown() {
 }
 process.on('SIGINT', shutDown)
 process.on('SIGTERM', shutDown)
+// Started by scripts/dev.ts, and it's gone: nothing would ever stop this otherwise.
+process.on('disconnect', shutDown)

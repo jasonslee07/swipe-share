@@ -18,7 +18,9 @@ let timer: NodeJS.Timeout | undefined
 
 function start() {
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/dev.ts'], {
-    stdio: 'inherit',
+    // The extra channel is how the server notices if this process goes away
+    // without getting to stop it, so it doesn't linger and hold the port.
+    stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
   })
   server.on('exit', (code) => {
     server = null
