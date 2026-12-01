@@ -6,6 +6,7 @@ import { Headline, Screen } from '../components/Screen.tsx'
 import { clock, stopwatch } from '../copy.ts'
 import { useAction, useNow } from '../hooks.ts'
 import { cancel } from '../store.ts'
+import * as ui from '../ui.ts'
 
 /** The requester's screen while the request is open. Gold means "hold on". */
 export function Waiting({ state, engagement }: { state: AppState; engagement: Engagement }) {
@@ -16,14 +17,18 @@ export function Waiting({ state, engagement }: { state: AppState; engagement: En
 
   return (
     <Screen tone="gold" title="Looking for a swipe">
-      <main className="main">
+      <main className={ui.main}>
         <Headline>Looking for a swipe at {hall.short}</Headline>
 
-        <p className="timer" role="timer" aria-label="Time since you asked">
+        <p
+          className="text-timer/[0.9] font-extrabold tracking-[-0.04em] text-ink tabular-nums"
+          role="timer"
+          aria-label="Time since you asked"
+        >
           {stopwatch(now - engagement.createdAt)}
         </p>
 
-        <div className="prose">
+        <div className="flex flex-col gap-3">
           {engagement.reopened && (
             <p>
               <strong>The donor who accepted had to back out.</strong> Your request is open again.
@@ -43,15 +48,15 @@ export function Waiting({ state, engagement }: { state: AppState; engagement: En
 
         <Notify why="Putting your phone away? Get a notification when someone accepts." />
 
-        <div className="foot">
+        <div className={ui.foot}>
           {action.error && (
-            <p className="error" role="alert">
+            <p className={ui.error} role="alert">
               {action.error}
             </p>
           )}
           <button
             type="button"
-            className="button button--outline"
+            className={ui.buttonOutline}
             disabled={action.pending}
             onClick={() => action.run(() => cancel(engagement.id))}
           >
