@@ -104,7 +104,7 @@ All optional in development. Copy `.env.example` to `.env` to change them.
 | `EMAIL_DOMAINS` | Who can sign in. Defaults to `umd.edu,terpmail.umd.edu`.                               |
 | `DATABASE_PATH` | Where the SQLite file goes.                                                            |
 | `VAPID_SUBJECT` | A `mailto:` or URL that push services can contact you at.                              |
-| `TRUST_PROXY`   | Set to `1` behind a reverse proxy so rate limits see real client addresses.            |
+| `TRUST_PROXY`   | Behind a proxy, the header with the visitor's address. `1` means `X-Forwarded-For`.    |
 
 ## Deploying
 
@@ -127,8 +127,10 @@ The same settings can go in a `.env` file instead.
   that push subscriptions are tied to.
 - If there's a proxy in front, turn off response buffering for `/api/events` and
   give it a long read timeout. That's the live connection. Also set
-  `TRUST_PROXY=1`, or every visitor looks like the same address to the rate
-  limits.
+  `TRUST_PROXY` to the header the proxy puts the visitor's address in, or every
+  visitor looks like the same address to the rate limits. Pick a header the
+  proxy always writes itself, like `X-Real-IP` with nginx. `TRUST_PROXY=1` reads
+  `X-Forwarded-For`, which most proxies only add to, so a visitor can fake it.
 - Run a single instance. Live connections and rate limits are kept in memory.
 
 ## Known limits

@@ -150,7 +150,7 @@ export function createApp(deps: {
         const email = parseSchoolEmail(body.email, config.emailDomains)
         if (!email) throw new HttpError(400, 'bad_email')
 
-        const ip = clientIp(req, config.trustProxy)
+        const ip = clientIp(req, config.clientIpHeader)
         const allowed =
           limiter.allow(`code:ip:${ip}`, 20, 15 * MINUTE) &&
           limiter.allow(`code:to:${email.account}`, 5, 15 * MINUTE)
@@ -175,7 +175,8 @@ export function createApp(deps: {
         const body = await readJson(req)
         const email = parseSchoolEmail(body.email, config.emailDomains)
         if (!email) throw new HttpError(400, 'bad_email')
-        if (!limiter.allow(`verify:ip:${clientIp(req, config.trustProxy)}`, 30, 15 * MINUTE)) {
+        const ip = clientIp(req, config.clientIpHeader)
+        if (!limiter.allow(`verify:ip:${ip}`, 30, 15 * MINUTE)) {
           throw new HttpError(429, 'rate_limited')
         }
 
