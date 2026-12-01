@@ -10,7 +10,7 @@
     "dev": "node --watch --watch-preserve-output --disable-warning=ExperimentalWarning server/dev.ts",
     "build": "tsc -b && vite build",
     "start": "node --disable-warning=ExperimentalWarning server/main.ts",
-    "test": "node --test --test-timeout=30000 --disable-warning=ExperimentalWarning \"server/**/*.test.ts\"",
+    "test": "node --test --test-timeout=30000 --disable-warning=ExperimentalWarning \"server/**/*.test.ts\" \"shared/**/*.test.ts\"",
     "lint": "oxlint"
   },
   "dependencies": {
