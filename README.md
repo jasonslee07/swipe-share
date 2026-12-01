@@ -142,11 +142,11 @@ The same settings can go in a `.env` file instead.
 
 ## Tech
 
-React and Vite for the app. Plain Node for the server: `node:http`, `node:sqlite`,
-server-sent events, and TypeScript run directly without a build step. The only
-server dependencies are `web-push` and `nodemailer`. `node:sqlite` is still
-marked experimental in Node 24; all database access goes through `server/db.ts`
-if that ever needs to change.
+React, Vite and Tailwind CSS for the app. Plain Node for the server: `node:http`,
+`node:sqlite`, server-sent events, and TypeScript run directly without a build
+step. The only server dependencies are `web-push` and `nodemailer`.
+`node:sqlite` is still marked experimental in Node 24; all database access goes
+through `server/db.ts` if that ever needs to change.
 
 ---
 

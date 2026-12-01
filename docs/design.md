@@ -75,8 +75,14 @@ Each of these is a default that makes an app look like every other app:
 
 ## Where the values live
 
-- `src/styles/tokens.css` has the colors, the font and the basic sizes.
-- `src/styles/base.css` defines the four surfaces (white, gold, red, black). A
-  component reads its colors from the surface it's on, so the same button works
-  on all of them.
+The app is styled with Tailwind classes, written on the elements themselves.
+
+- `src/index.css` is the Tailwind theme: the colors, the font and the type
+  sizes. Tailwind's own palette is switched off there, so the colors in the
+  table above are the only ones a class can name.
+- The same file defines the four surfaces (white, gold, red, black). A
+  component reads its colors from the surface it's on (`text-ink`, `bg-action`
+  and so on), so the same button works on all of them.
+- `src/ui.ts` has the class lists more than one screen shares: buttons, links,
+  fields, list rows and the text styles.
 - `src/components/Screen.tsx` picks the surface for a screen.
