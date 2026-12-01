@@ -27,6 +27,14 @@ export function explain(error: unknown): string {
   return MESSAGES[code] ?? 'Something went wrong. Try again.'
 }
 
+/** Why coming back from Google didn’t end in being signed in. */
+export function explainSignIn(problem: string): string {
+  if (problem === 'wrong-account') {
+    return 'That wasn’t a UMD account. Pick the Google account that ends in @terpmail.umd.edu.'
+  }
+  return 'Signing in with Google didn’t work. Try again.'
+}
+
 /** "7:42 PM" */
 export function clock(time: number): string {
   return new Date(time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })

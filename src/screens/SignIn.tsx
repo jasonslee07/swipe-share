@@ -1,11 +1,55 @@
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { CODE_LENGTH, CODE_RESEND_GAP } from '../../shared/rules.ts'
 import { Screen } from '../components/Screen.tsx'
-import { stopwatch } from '../copy.ts'
-import { useAction } from '../hooks.ts'
-import { sendCode, verifyCode } from '../store.ts'
+import { explainSignIn, stopwatch } from '../copy.ts'
+import { useAction, useStore } from '../hooks.ts'
+import { sendCode, signInWithGoogle, verifyCode } from '../store.ts'
 import * as ui from '../ui.ts'
+
+/** The front door: what this is, a way in, and the small print. */
+function Welcome({ children }: { children: ReactNode }) {
+  return (
+    <main className={ui.mainRoomy}>
+      <h1 className={`${ui.display} flex flex-col`}>
+        <span>Get swiped in.</span>
+        <span className="text-red">Swipe someone in.</span>
+      </h1>
+      <p className={ui.lead}>
+        SwipeShare pairs UMD students who need a meal with students at the dining hall who have a
+        guest pass to spare.
+      </p>
+
+      {children}
+
+      <p className={`${ui.fine} ${ui.foot}`}>
+        A student project. Not affiliated with the University of Maryland or UMD Dining Services.
+      </p>
+    </main>
+  )
+}
+
+/** One button. Google does the rest, and the server checks it was a UMD account. */
+function GoogleStep() {
+  const { signInProblem } = useStore()
+
+  return (
+    <Welcome>
+      <div className="flex flex-col gap-4">
+        <button type="button" className={ui.button} onClick={signInWithGoogle}>
+          Sign in with Google
+        </button>
+        {signInProblem ? (
+          <p className={ui.error} role="alert">
+            {explainSignIn(signInProblem)}
+          </p>
+        ) : (
+          <p className={ui.small}>Use your UMD account, the one that ends in @terpmail.umd.edu.</p>
+        )}
+      </div>
+    </Welcome>
+  )
+}
 
 function EmailStep({ onSent }: { onSent: (email: string) => void }) {
   const [email, setEmail] = useState('')
@@ -21,16 +65,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
   }
 
   return (
-    <main className={ui.mainRoomy}>
-      <h1 className={`${ui.display} flex flex-col`}>
-        <span>Get swiped in.</span>
-        <span className="text-red">Swipe someone in.</span>
-      </h1>
-      <p className={ui.lead}>
-        SwipeShare pairs UMD students who need a meal with students at the dining hall who have a
-        guest pass to spare.
-      </p>
-
+    <Welcome>
       <form className="flex flex-col gap-4" onSubmit={submit}>
         <div className="flex flex-col gap-2">
           <label className={ui.label} htmlFor="email">
@@ -63,11 +98,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
           </p>
         )}
       </form>
-
-      <p className={`${ui.fine} ${ui.foot}`}>
-        A student project. Not affiliated with the University of Maryland or UMD Dining Services.
-      </p>
-    </main>
+    </Welcome>
   )
 }
 
@@ -167,10 +198,13 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
 }
 
 export function SignIn() {
+  const { signIn } = useStore()
   const [email, setEmail] = useState<string | null>(null)
   return (
     <Screen title="Sign in">
-      {email === null ? (
+      {signIn === 'google' ? (
+        <GoogleStep />
+      ) : email === null ? (
         <EmailStep onSent={setEmail} />
       ) : (
         <CodeStep email={email} onBack={() => setEmail(null)} />
