@@ -12,6 +12,7 @@ import { ago, clock, donorCount, REQUEST_MINUTES, waitingCount } from '../copy.t
 import { useAction, useNearby, useNow } from '../hooks.ts'
 import { readPref, writePref } from '../prefs.ts'
 import { accept, checkIn, checkOut, requestSwipe } from '../store.ts'
+import * as ui from '../ui.ts'
 
 type Mode = 'need' | 'give'
 
@@ -21,6 +22,13 @@ const TABS: { mode: Mode; label: string }[] = [
 ]
 
 const CHECKIN_MINUTES = Math.round(CHECKIN_TTL / 60_000)
+
+// The two sides of the app. Set like headings, because they are the heading.
+const tabButton = [
+  '-mb-px border-b-4 border-transparent py-2',
+  'text-tab font-extrabold tracking-[-0.02em] whitespace-nowrap text-gray-medium',
+  'aria-selected:border-ink aria-selected:text-ink',
+].join(' ')
 
 type PanelProps = {
   halls: HallStatus[]
@@ -40,7 +48,7 @@ function Need({ halls, hall, onPick }: PanelProps) {
   }
 
   return (
-    <form className="panel" onSubmit={submit}>
+    <form className="flex flex-col gap-6" onSubmit={submit}>
       <HallPicker
         legend="Which dining hall are you at?"
         value={hall}
@@ -48,16 +56,16 @@ function Need({ halls, hall, onPick }: PanelProps) {
         halls={halls}
         describe={(status) => donorCount(status.donors)}
       />
-      <div className="go">
-        <button className="button" disabled={action.pending}>
+      <div className="flex flex-col gap-3">
+        <button className={ui.button} disabled={action.pending}>
           {chosen ? `Request a swipe at ${chosen.short}` : 'Request a swipe'}
         </button>
         {action.error ? (
-          <p className="error" role="alert">
+          <p className={ui.error} role="alert">
             {action.error}
           </p>
         ) : (
-          <p className="small">
+          <p className={ui.small}>
             Donors checked in {chosen ? `at ${chosen.short}` : 'there'} get notified. Your request
             stays open for {REQUEST_MINUTES} minutes.
           </p>
@@ -79,7 +87,7 @@ function Give({ halls, hall, onPick }: PanelProps) {
   }
 
   return (
-    <form className="panel" onSubmit={submit}>
+    <form className="flex flex-col gap-6" onSubmit={submit}>
       <HallPicker
         legend="Which dining hall are you at?"
         value={hall}
@@ -87,16 +95,16 @@ function Give({ halls, hall, onPick }: PanelProps) {
         halls={halls}
         describe={(status) => waitingCount(status.waiting)}
       />
-      <div className="go">
-        <button className="button" disabled={action.pending}>
+      <div className="flex flex-col gap-3">
+        <button className={ui.button} disabled={action.pending}>
           {chosen ? `I’m at ${chosen.short}` : 'I’m here'}
         </button>
         {action.error ? (
-          <p className="error" role="alert">
+          <p className={ui.error} role="alert">
             {action.error}
           </p>
         ) : (
-          <p className="small">
+          <p className={ui.small}>
             You’ll be listed for {CHECKIN_MINUTES} minutes. People asking see how many donors are
             around, not who.
           </p>
@@ -114,27 +122,30 @@ function Listed({ state }: { state: AppState }) {
   const hall = hallById(checkin.hallId)
 
   return (
-    <div className="panel">
-      <div className="band">
-        <p className="band__title">You’re listed at {hall.short}</p>
+    <div className="flex flex-col gap-6">
+      {/* A solid band across the screen, for the one thing that's true right now. */}
+      <div className="-mx-5 bg-ink px-5 pt-5 pb-5.5 text-surface">
+        <p className="text-band/[1.15] font-extrabold tracking-[-0.015em]">
+          You’re listed at {hall.short}
+        </p>
         <p>Until {clock(checkin.expiresAt)}. Anyone who asks for a swipe here can reach you.</p>
       </div>
 
-      <section className="section">
-        <h2 className="label">Waiting now</h2>
+      <section className="flex flex-col gap-3">
+        <h2 className={ui.label}>Waiting now</h2>
         {state.waiting.length === 0 ? (
           <p>No one yet.</p>
         ) : (
-          <ul className="rows">
+          <ul className={ui.rows}>
             {state.waiting.map((request) => (
-              <li key={request.id} className="row">
-                <span className="row__main">
-                  <span className="row__title">{request.name}</span>
-                  <span className="row__sub">Asked {ago(now - request.createdAt)}</span>
+              <li key={request.id} className={ui.row}>
+                <span className="min-w-0">
+                  <span className={`${ui.rowTitle} text-ink`}>{request.name}</span>
+                  <span className={ui.rowSub}>Asked {ago(now - request.createdAt)}</span>
                 </span>
                 <button
                   type="button"
-                  className="button button--compact"
+                  className={ui.buttonCompact}
                   disabled={action.pending}
                   onClick={() => action.run(() => accept(request.id))}
                 >
@@ -145,7 +156,7 @@ function Listed({ state }: { state: AppState }) {
           </ul>
         )}
         {action.error && (
-          <p className="error" role="alert">
+          <p className={ui.error} role="alert">
             {action.error}
           </p>
         )}
@@ -155,7 +166,7 @@ function Listed({ state }: { state: AppState }) {
 
       <button
         type="button"
-        className="button button--outline"
+        className={ui.buttonOutline}
         disabled={action.pending}
         onClick={() => action.run(checkOut)}
       >
@@ -198,15 +209,20 @@ export function Home({ state }: { state: AppState }) {
 
   return (
     <Screen account>
-      <main className="main">
-        <div className="tabs" role="tablist" aria-label="What you’re here for" onKeyDown={onKeyDown}>
+      <main className={ui.main}>
+        <div
+          className="flex gap-[clamp(1rem,5vw,1.5rem)] border-b border-gray-light"
+          role="tablist"
+          aria-label="What you’re here for"
+          onKeyDown={onKeyDown}
+        >
           {TABS.map((tab) => (
             <button
               key={tab.mode}
               type="button"
               role="tab"
               id={`tab-${tab.mode}`}
-              className="tab"
+              className={tabButton}
               aria-selected={mode === tab.mode}
               aria-controls="panel"
               tabIndex={mode === tab.mode ? 0 : -1}
