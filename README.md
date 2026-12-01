@@ -133,6 +133,36 @@ The same settings can go in a `.env` file instead.
   `X-Forwarded-For`, which most proxies only add to, so a visitor can fake it.
 - Run a single instance. Live connections and rate limits are kept in memory.
 
+### On Fly.io
+
+`Dockerfile` and `fly.toml` set this up on [Fly.io](https://fly.io) as one small
+machine that stays on, with the database on a volume. You need a Fly account
+and [flyctl](https://fly.io/docs/flyctl/install/). From this folder:
+
+```
+fly auth login
+fly apps create swipeshare
+fly secrets set SMTP_URL="smtps://user:pass@smtp.example.com" MAIL_FROM="SwipeShare <you@your-domain>"
+fly deploy --ha=false
+```
+
+That puts the app at `https://swipeshare.fly.dev`. From then on, `fly deploy`
+updates it from whatever is in this folder.
+
+- App names are unique across all of Fly. If `swipeshare` is taken, pick another
+  and put it in `fly.toml` in two places, `app` and `APP_URL`, before deploying.
+- The first deploy creates the volume the database lives on. Fly keeps a daily
+  snapshot of it for five days.
+- There has to be exactly one machine, because live connections are kept in
+  memory. `--ha=false` keeps Fly from starting a spare, and `fly.toml` keeps the
+  one from being stopped when nobody's connected.
+- No mail account yet? Run `fly secrets set MAIL_TO_CONSOLE=1` instead of the
+  mail line, and the codes show up in `fly logs`. That only works for trying it
+  out yourself: nobody else can read your logs.
+- For your own domain, run `fly certs add your-domain`, change `APP_URL` in
+  `fly.toml` to match, and deploy. Sign-in breaks if the two don't match.
+- `fly logs` shows what the server prints. `fly status` shows whether it's up.
+
 ## Known limits
 
 - On an iPhone, notifications only work after adding the app to the Home Screen
