@@ -22,10 +22,9 @@ const HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'same-origin',
+  // Everything the app loads comes from its own origin.
   'Content-Security-Policy': [
     "default-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",

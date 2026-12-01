@@ -90,6 +90,8 @@ function openStream() {
 function signedOut() {
   closeStream()
   update({ user: null, state: null, live: false })
+  // Don't come back to the account view the next time someone signs in here.
+  if (window.location.hash) window.history.replaceState(null, '', window.location.pathname)
 }
 
 async function checkSession() {
