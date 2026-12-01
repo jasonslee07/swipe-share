@@ -9,6 +9,8 @@ import { createPush } from './push.ts'
 
 // Development entry: the API and Vite's dev server on one port, so the app
 // runs the same way it does in production (same origin, no proxy).
+// `pnpm dev` runs this through scripts/dev.ts, which restarts it when server
+// code changes.
 
 loadEnvFile()
 const config = loadConfig(process.env, { port: 5173, host: '127.0.0.1' })
@@ -24,8 +26,8 @@ const app = createApp({
 const server = createServer()
 const vite = await createVite({
   ...viteConfig,
-  // The config is imported above instead of loaded by Vite. Vite's loader
-  // writes a temp file, which `node --watch` sees as a change and restarts on.
+  // The config is imported above rather than found and loaded by Vite, so a
+  // change to it restarts this whole process like any other server file.
   configFile: false,
   appType: 'spa',
   server: { middlewareMode: true, hmr: { server } },
