@@ -1,0 +1,21 @@
+:root {
+  /* University of Maryland palette, from brand.umd.edu. */
+  --red: #e21833;
+  --gold: #ffd200;
+  --black: #000;
+  --white: #fff;
+  --gray-dark: #454545;
+  --gray-medium: #757575;
+  --gray-light: #e6e6e6;
+
+  /* Red while it's being pressed. Not a brand color. */
+  --red-pressed: #b3122a;
+
+  /* Overpass is the open-source face UMD approves in place of Interstate. */
+  --font: 'Overpass Variable', Interstate, Helvetica, Arial, sans-serif;
+
+  --gutter: 1.25rem;
+  --column: 30rem;
+  /* Height of anything meant to be hit with a thumb. */
+  --tap: 3.5rem;
+}

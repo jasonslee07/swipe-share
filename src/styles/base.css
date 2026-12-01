@@ -1,0 +1,279 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light;
+  background: var(--white);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* The page behind a full-color screen matches it, so pulling past the edge
+   on a phone doesn't flash white. */
+html[data-tone='gold'] {
+  background: var(--gold);
+}
+html[data-tone='red'] {
+  background: var(--red);
+}
+html[data-tone='black'] {
+  background: var(--black);
+}
+
+body {
+  margin: 0;
+  font: 400 1.0625rem/1.45 var(--font);
+  color: var(--gray-dark);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+p,
+dl,
+dt,
+dd,
+ul,
+fieldset,
+legend {
+  margin: 0;
+  padding: 0;
+}
+
+/* Headings look like whatever class they're given, not like browser defaults. */
+h1,
+h2 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+ul {
+  list-style: none;
+}
+
+fieldset {
+  min-width: 0;
+  border: 0;
+}
+
+button,
+input {
+  margin: 0;
+  border-radius: 0;
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+strong {
+  font-weight: 700;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink, var(--black));
+  outline-offset: 3px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A surface is one full screen in one color. Everything inside reads its
+   colors from these variables, so the same button works on any of them. */
+.surface {
+  --bg: var(--white);
+  --ink: var(--black);
+  --text: var(--gray-dark);
+  --mark: var(--red);
+  --action: var(--red);
+  --action-ink: var(--white);
+  --action-pressed: var(--red-pressed);
+  --alert: var(--red);
+
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.surface--gold {
+  --bg: var(--gold);
+  --text: var(--black);
+  --mark: var(--black);
+  --action: var(--black);
+  --action-pressed: var(--gray-dark);
+  --alert: var(--black);
+}
+
+.surface--red {
+  --bg: var(--red);
+  --ink: var(--white);
+  --text: var(--white);
+  --mark: var(--white);
+  --action: var(--white);
+  --action-ink: var(--black);
+  --action-pressed: var(--gray-light);
+  --alert: var(--white);
+}
+
+.surface--black {
+  --bg: var(--black);
+  --ink: var(--white);
+  --text: var(--white);
+  --mark: var(--white);
+  --action: var(--white);
+  --action-ink: var(--black);
+  --action-pressed: var(--gray-light);
+  --alert: var(--white);
+}
+
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--column);
+  margin-inline: auto;
+  padding: env(safe-area-inset-top) var(--gutter) max(1.5rem, env(safe-area-inset-bottom));
+}
+
+.masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: var(--tap);
+}
+
+.wordmark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 1.125rem;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.mark {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--mark);
+}
+
+.masthead__account {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip {
+  padding: 0.375rem var(--gutter);
+  background: var(--black);
+  color: var(--white);
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+/* The body of a screen: a column of blocks with even space between them.
+   The last block can be pushed to the bottom, where a thumb reaches. */
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding-top: 1.25rem;
+}
+
+.main--roomy {
+  gap: 2rem;
+  padding-top: 2rem;
+}
+
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: auto;
+  padding-top: 1rem;
+}
+
+/* On a wide window there's no thumb, and a button pinned to the bottom of a
+   tall page just looks lost. Keep it with the content instead. */
+@media (min-width: 40rem) {
+  .foot {
+    margin-top: 1.5rem;
+  }
+}
+
+.display {
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 2.5rem;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.display:focus {
+  outline: none;
+}
+
+.title {
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.label {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.lead {
+  font-size: 1.1875rem;
+  line-height: 1.4;
+}
+
+.small {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.fine {
+  color: var(--gray-medium);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.error {
+  color: var(--alert);
+  font-weight: 700;
+}
+
+.prose {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
