@@ -14,6 +14,7 @@ test('with nothing set, everything has a workable default', () => {
   assert.equal(config.appUrl, null)
   assert.equal(config.smtpUrl, null)
   assert.equal(config.clientIpHeader, null)
+  assert.equal(config.google, null)
 })
 
 test('settings override the defaults', () => {
@@ -46,6 +47,20 @@ test('behind a proxy, TRUST_PROXY names the header that carries the visitor’s 
   // The short form, for a proxy that fills in the usual header.
   assert.equal(header('1'), 'x-forwarded-for')
   assert.equal(header(''), null)
+})
+
+test('Google sign-in needs both halves of its credentials', () => {
+  const google = (env: NodeJS.ProcessEnv) => loadConfig(env, defaults).google
+
+  assert.deepEqual(google({ GOOGLE_CLIENT_ID: ' id-123 ', GOOGLE_CLIENT_SECRET: ' shh ' }), {
+    clientId: 'id-123',
+    clientSecret: 'shh',
+  })
+  assert.equal(google({ GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' }), null)
+
+  // One without the other is a mistake, and falling back to emailed codes would hide it.
+  assert.throws(() => google({ GOOGLE_CLIENT_ID: 'id-123' }), /GOOGLE_CLIENT_SECRET is missing/)
+  assert.throws(() => google({ GOOGLE_CLIENT_SECRET: 'shh' }), /GOOGLE_CLIENT_ID is missing/)
 })
 
 test('the contact given to push services is always one they accept', () => {

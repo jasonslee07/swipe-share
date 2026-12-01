@@ -8,6 +8,7 @@ import { CODE_RESEND_GAP } from '../shared/rules.ts'
 import { createApp } from './app.ts'
 import type { Config } from './config.ts'
 import { openDb } from './db.ts'
+import { createGoogleSignIn } from './google.ts'
 import type { Notice } from './matching.ts'
 
 const baseConfig: Config = {
@@ -20,20 +21,64 @@ const baseConfig: Config = {
   mailFrom: 'SwipeShare <test@example.com>',
   vapidSubject: 'mailto:test@example.com',
   clientIpHeader: null,
+  google: null,
+}
+
+const GOOGLE_CLIENT = 'test-client.apps.googleusercontent.com'
+
+/** What Google says about a school account, for the sign-in that began with a redirect to `location`. */
+function googleAccount(location: string, overrides: Record<string, unknown> = {}) {
+  return {
+    iss: 'https://accounts.google.com',
+    aud: GOOGLE_CLIENT,
+    exp: 1_800_000_000 + 3600,
+    nonce: new URL(location).searchParams.get('nonce'),
+    email: 'testudo@terpmail.umd.edu',
+    email_verified: true,
+    hd: 'terpmail.umd.edu',
+    ...overrides,
+  }
 }
 
 type Reply<T> = { status: number; body: T & { error?: string } }
 
 /** A running API with a mailbox and a push log to look into. Shut down when the test ends. */
-async function start(t: TestContext, overrides: Partial<Config> = {}) {
+async function start(
+  t: TestContext,
+  overrides: Partial<Config> = {},
+  /** `google` signs people in through a stand-in for Google instead of emailed codes. */
+  options: { google?: boolean } = {},
+) {
   let now = 1_800_000_000_000
   const db = openDb(':memory:')
+  const config = { ...baseConfig, ...overrides }
   const inbox = new Map<string, string>()
   const pushed: Notice[] = []
   const streams: AbortController[] = []
+
+  // The account Google's token endpoint reports the next time it's asked, and how often it was.
+  let googleAnswer: Record<string, unknown> | null = null
+  let googleAsked = 0
+  const google = options.google
+    ? createGoogleSignIn({
+        clientId: GOOGLE_CLIENT,
+        clientSecret: 'not-a-real-secret',
+        domains: config.emailDomains,
+        now: () => now,
+        log: () => {},
+        fetch: async () => {
+          googleAsked += 1
+          if (!googleAnswer) return Response.json({ error: 'invalid_grant' }, { status: 400 })
+          const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+          return Response.json({ id_token: `${part({})}.${part(googleAnswer)}.sig` })
+        },
+      })
+    : null
+
   const app = createApp({
     db,
-    config: { ...baseConfig, ...overrides },
+    config,
+    google,
     now: () => now,
     mailer: {
       async sendCode(to, code) {
@@ -103,6 +148,39 @@ async function start(t: TestContext, overrides: Partial<Config> = {}) {
     }
   }
 
+  /**
+   * A browser on its way through Google and back. It keeps every cookie it is
+   * given and doesn't follow redirects by itself, so each step can be looked at.
+   */
+  function visitor() {
+    const jar = new Map<string, string>()
+    return {
+      jar,
+      async get(path: string) {
+        const cookies = [...jar].map(([name, value]) => `${name}=${value}`).join('; ')
+        const res = await fetch(base + path, {
+          redirect: 'manual',
+          headers: cookies ? { Cookie: cookies } : {},
+        })
+        const set = res.headers.getSetCookie()
+        for (const line of set) {
+          const [pair] = line.split(';')
+          const name = pair.slice(0, pair.indexOf('='))
+          if (/; Max-Age=0\b/.test(line)) jar.delete(name)
+          else jar.set(name, pair.slice(pair.indexOf('=') + 1))
+        }
+        return { status: res.status, location: res.headers.get('location'), set, body: await res.text() }
+      },
+      /** The whole trip: leaves for Google, signs in there as `account`, and comes back. */
+      async throughGoogle(account: Record<string, unknown> = {}) {
+        const begun = await this.get('/api/auth/google')
+        const state = new URL(begun.location!).searchParams.get('state')
+        googleAnswer = googleAccount(begun.location!, account)
+        return this.get(`/api/auth/google/callback?state=${state}&code=a-code`)
+      },
+    }
+  }
+
   async function signIn(email: string, name: string) {
     const browser = client()
     await browser.call('POST', '/api/auth/code', { email })
@@ -166,6 +244,15 @@ async function start(t: TestContext, overrides: Partial<Config> = {}) {
     inbox,
     pushed,
     app,
+    visitor,
+    /** How many times Google was asked who someone is. */
+    get googleAsked() {
+      return googleAsked
+    },
+    /** Who Google says the next person is. Null: it refuses, as it does for a made-up or reused code. */
+    googleSays(account: Record<string, unknown> | null) {
+      googleAnswer = account
+    },
     wait(ms: number) {
       now += ms
     },
@@ -285,6 +372,190 @@ test('with no proxy, sending those headers doesn’t get around the limit', asyn
     statuses.push(reply.status)
   }
   assert.deepEqual(statuses, [...Array<number>(30).fill(400), 429])
+})
+
+test('the app says which way people sign in, and only that way is open', async (t) => {
+  const codes = await start(t)
+  const withCodes = await codes.client().call<Session>('GET', '/api/session')
+  assert.equal(withCodes.body.signIn, 'code')
+  assert.equal((await codes.visitor().get('/api/auth/google')).status, 404)
+  assert.equal((await codes.visitor().get('/api/auth/google/callback?state=x&code=y')).status, 404)
+
+  const google = await start(t, {}, { google: true })
+  const withGoogle = await google.client().call<Session>('GET', '/api/session')
+  assert.equal(withGoogle.body.signIn, 'google')
+  const code = await google.client().call('POST', '/api/auth/code', { email: 'testudo@umd.edu' })
+  assert.equal(code.status, 404)
+  assert.equal(google.inbox.size, 0)
+  const verify = await google.client().call('POST', '/api/auth/verify', {
+    email: 'testudo@umd.edu',
+    code: '123456',
+  })
+  assert.equal(verify.status, 404)
+})
+
+test('signing in with Google: out to Google, and back in with a session', async (t) => {
+  const api = await start(t, {}, { google: true })
+  const browser = api.visitor()
+
+  const begun = await browser.get('/api/auth/google')
+  assert.equal(begun.status, 302)
+  const to = new URL(begun.location!)
+  assert.equal(to.origin, 'https://accounts.google.com')
+  assert.equal(to.searchParams.get('client_id'), GOOGLE_CLIENT)
+  // With no public address set, Google is told to come back to wherever the browser reached the app.
+  assert.match(
+    to.searchParams.get('redirect_uri')!,
+    /^http:\/\/127\.0\.0\.1:\d+\/api\/auth\/google\/callback$/,
+  )
+  // The ticket for the trip is a cookie scripts can’t read, and it doesn’t last long.
+  assert.equal(begun.set.length, 1)
+  assert.match(
+    begun.set[0],
+    /^swipeshare_signin=[\w.-]{100,}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=600$/,
+  )
+
+  // At Google they pick their school account, and Google sends them back with a code.
+  api.googleSays(googleAccount(begun.location!, { email: 'Testudo@terpmail.umd.edu' }))
+  const state = to.searchParams.get('state')
+  const back = await browser.get(`/api/auth/google/callback?state=${state}&code=a-code`)
+
+  assert.equal(back.status, 302)
+  assert.equal(back.location, '/')
+  assert.equal(back.body, '')
+  // The ticket is used up and the session begins, with the same care as the emailed-code one.
+  const session = back.set.find((line) => line.startsWith('swipeshare_session='))
+  assert.match(
+    session ?? '',
+    /^swipeshare_session=.{20,}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=7776000$/,
+  )
+  assert.ok(back.set.some((line) => /^swipeshare_signin=; .*Max-Age=0$/.test(line)))
+  assert.deepEqual([...browser.jar.keys()], ['swipeshare_session'])
+
+  const after = await browser.get('/api/session')
+  assert.equal((JSON.parse(after.body) as Session).user?.email, 'testudo@terpmail.umd.edu')
+  assert.equal(api.googleAsked, 1)
+})
+
+test('a first Google sign-in makes the account, and later ones find it again', async (t) => {
+  const api = await start(t, {}, { google: true })
+  const user = async (account: Record<string, unknown>) => {
+    const browser = api.visitor()
+    assert.equal((await browser.throughGoogle(account)).location, '/')
+    return (JSON.parse((await browser.get('/api/session')).body) as Session).user!
+  }
+
+  const first = await user({ email: 'testudo@terpmail.umd.edu' })
+  assert.equal(first.name, '')
+  const again = await user({ email: 'testudo@terpmail.umd.edu' })
+  assert.equal(again.id, first.id)
+  // The same person at the school’s other domain is the same account.
+  const alias = await user({ email: 'testudo@umd.edu', hd: 'umd.edu' })
+  assert.equal(alias.id, first.id)
+  const someoneElse = await user({ email: 'someone.else@terpmail.umd.edu' })
+  assert.notEqual(someoneElse.id, first.id)
+})
+
+test('with a public address set, Google comes back to it and the cookies are HTTPS-only', async (t) => {
+  const api = await start(t, { appUrl: 'https://swipeshare.example' }, { google: true })
+  const browser = api.visitor()
+
+  const begun = await browser.get('/api/auth/google')
+  assert.equal(
+    new URL(begun.location!).searchParams.get('redirect_uri'),
+    'https://swipeshare.example/api/auth/google/callback',
+  )
+  assert.match(begun.set[0], /; Secure$/)
+
+  const back = await browser.throughGoogle()
+  assert.equal(back.set.length, 2)
+  assert.ok(back.set.every((line) => /; Secure$/.test(line)))
+})
+
+test('an account that isn’t the school’s is sent back to try again, without a session', async (t) => {
+  const api = await start(t, {}, { google: true })
+  const elsewhere: Record<string, unknown>[] = [
+    { email: 'testudo@gmail.com', hd: undefined },
+    { email: 'testudo@towson.edu', hd: 'towson.edu' },
+    // Google vouches for the organization, but the address isn’t one of the school’s.
+    { email: 'testudo@alumni.example.com', hd: 'umd.edu' },
+  ]
+  for (const account of elsewhere) {
+    const browser = api.visitor()
+    const back = await browser.throughGoogle(account)
+    assert.equal(back.status, 302)
+    assert.equal(back.location, '/#signin=wrong-account', JSON.stringify(account))
+    assert.equal(browser.jar.size, 0)
+    assert.equal((JSON.parse((await browser.get('/api/session')).body) as Session).user, null)
+  }
+})
+
+test('coming back from Google only works for the browser that left, and only once', async (t) => {
+  const api = await start(t, {}, { google: true })
+
+  // Someone handed a finished link, who never started a sign-in here.
+  const stranger = api.visitor()
+  const cold = await stranger.get('/api/auth/google/callback?state=anything&code=a-code')
+  assert.deepEqual([cold.status, cold.location], [302, '/#signin=failed'])
+  assert.equal(stranger.jar.size, 0)
+
+  // One browser’s answer, tried in another that has also started a sign-in.
+  const one = api.visitor()
+  const other = api.visitor()
+  const begun = await one.get('/api/auth/google')
+  await other.get('/api/auth/google')
+  api.googleSays(googleAccount(begun.location!))
+  const state = new URL(begun.location!).searchParams.get('state')
+  const link = `/api/auth/google/callback?state=${state}&code=a-code`
+  const swapped = await other.get(link)
+  assert.equal(swapped.location, '/#signin=failed')
+  assert.equal(other.jar.has('swipeshare_session'), false)
+  assert.equal(api.googleAsked, 0)
+
+  // The browser it was meant for gets in. After that the link is spent, even there.
+  const back = await one.get(link)
+  assert.equal(back.location, '/')
+  assert.equal(one.jar.has('swipeshare_session'), true)
+  one.jar.delete('swipeshare_session')
+  const replay = await one.get(link)
+  assert.equal(replay.location, '/#signin=failed')
+  assert.equal(one.jar.has('swipeshare_session'), false)
+  assert.equal(api.googleAsked, 1)
+})
+
+test('backing out at Google, or Google refusing, leaves the person signed out', async (t) => {
+  const api = await start(t, {}, { google: true })
+
+  const browser = api.visitor()
+  const begun = await browser.get('/api/auth/google')
+  const state = new URL(begun.location!).searchParams.get('state')
+  const cancelled = await browser.get(`/api/auth/google/callback?state=${state}&error=access_denied`)
+  // Changing your mind isn’t an error, so there’s no message to show.
+  assert.deepEqual([cancelled.status, cancelled.location], [302, '/'])
+  assert.equal(browser.jar.size, 0)
+
+  const unlucky = api.visitor()
+  const again = await unlucky.get('/api/auth/google')
+  api.googleSays(null)
+  const code = new URL(again.location!).searchParams.get('state')
+  const refused = await unlucky.get(`/api/auth/google/callback?state=${code}&code=a-code`)
+  assert.deepEqual([refused.status, refused.location], [302, '/#signin=failed'])
+  assert.equal(unlucky.jar.size, 0)
+  assert.equal(api.googleAsked, 1)
+})
+
+test('one address can only come back from Google so many times', async (t) => {
+  const api = await start(t, {}, { google: true })
+  for (let i = 0; i < 30; i++) {
+    await api.visitor().get('/api/auth/google/callback?state=guess&code=guess')
+  }
+
+  // Even a sign-in that would have worked is turned back, and Google isn’t troubled with it.
+  const browser = api.visitor()
+  const back = await browser.throughGoogle()
+  assert.equal(back.location, '/#signin=failed')
+  assert.equal(browser.jar.size, 0)
+  assert.equal(api.googleAsked, 0)
 })
 
 test('everything past sign-in needs a session', async (t) => {

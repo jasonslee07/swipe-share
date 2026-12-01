@@ -4,6 +4,7 @@ import viteConfig from '../vite.config.ts'
 import { createApp } from './app.ts'
 import { loadConfig, loadEnvFile } from './config.ts'
 import { openDb } from './db.ts'
+import { createGoogleSignIn } from './google.ts'
 import { consoleMailer, smtpMailer } from './mail.ts'
 import { createPush } from './push.ts'
 
@@ -20,6 +21,10 @@ const app = createApp({
   config,
   // Without SMTP set up, sign-in codes are printed in this terminal.
   mailer: config.smtpUrl ? smtpMailer(config.smtpUrl, config.mailFrom) : consoleMailer(),
+  // Only if its credentials are in .env. Then it takes the place of the codes, as it does when deployed.
+  google: config.google
+    ? createGoogleSignIn({ ...config.google, domains: config.emailDomains })
+    : null,
   push: createPush(db, config.vapidSubject),
 })
 
@@ -47,7 +52,8 @@ server.on('request', (req, res) => {
 
 server.listen(config.port, config.host, () => {
   console.log(`\n  SwipeShare is running at http://localhost:${config.port}`)
-  if (!config.smtpUrl) console.log('  Sign-in codes will be printed here.')
+  if (config.google) console.log('  Signing in goes through Google.')
+  else if (!config.smtpUrl) console.log('  Sign-in codes will be printed here.')
   console.log()
 })
 

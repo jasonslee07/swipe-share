@@ -61,10 +61,14 @@ export type AppState = {
   engagement: Engagement | null
 }
 
+/** How people sign in here: through Google, or with a code sent by email. */
+export type SignInMethod = 'google' | 'code'
+
 export type Session = {
   user: User | null
   /** VAPID public key for push subscriptions. */
   pushKey: string
+  signIn: SignInMethod
 }
 
 export type ErrorCode =

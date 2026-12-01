@@ -27,6 +27,8 @@ export type Config = {
    * lower case. Null means no proxy, so the visitor is whoever connected.
    */
   clientIpHeader: string | null
+  /** The app’s Google credentials. With them, people sign in through Google; without, by emailed code. */
+  google: { clientId: string; clientSecret: string } | null
 }
 
 const REPOSITORY = 'https://github.com/jasonslee07/swipe-share'
@@ -48,6 +50,16 @@ function proxyHeader(value: string | undefined): string | null {
   return name === '1' ? 'x-forwarded-for' : name
 }
 
+/** Half of the Google credentials is a mistake, and quietly using emailed codes instead would hide it. */
+function googleClient(env: NodeJS.ProcessEnv) {
+  const clientId = env.GOOGLE_CLIENT_ID?.trim()
+  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim()
+  if (!clientId && !clientSecret) return null
+  if (!clientId) throw new Error('GOOGLE_CLIENT_ID is missing. It goes with GOOGLE_CLIENT_SECRET.')
+  if (!clientSecret) throw new Error('GOOGLE_CLIENT_SECRET is missing. It goes with GOOGLE_CLIENT_ID.')
+  return { clientId, clientSecret }
+}
+
 export function loadConfig(
   env: NodeJS.ProcessEnv,
   defaults: { port: number; host: string | undefined },
@@ -66,5 +78,6 @@ export function loadConfig(
     mailFrom: env.MAIL_FROM || 'SwipeShare <no-reply@localhost>',
     vapidSubject: env.VAPID_SUBJECT || contactFor(appUrl),
     clientIpHeader: proxyHeader(env.TRUST_PROXY),
+    google: googleClient(env),
   }
 }
