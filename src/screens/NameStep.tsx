@@ -4,6 +4,7 @@ import { NAME_MAX } from '../../shared/rules.ts'
 import { Screen } from '../components/Screen.tsx'
 import { useAction } from '../hooks.ts'
 import { rename } from '../store.ts'
+import * as ui from '../ui.ts'
 
 /** Asked once, right after the first sign-in. */
 export function NameStep() {
@@ -17,19 +18,19 @@ export function NameStep() {
 
   return (
     <Screen title="Your name">
-      <main className="main main--roomy">
-        <h1 className="display">What’s your first name?</h1>
-        <p className="lead">
+      <main className={ui.mainRoomy}>
+        <h1 className={ui.display}>What’s your first name?</h1>
+        <p className={ui.lead}>
           It’s what the other person sees when you’re matched, so they know who to look for.
         </p>
-        <form className="form" onSubmit={submit}>
-          <div className="field">
-            <label className="label" htmlFor="name">
+        <form className="flex flex-col gap-4" onSubmit={submit}>
+          <div className="flex flex-col gap-2">
+            <label className={ui.label} htmlFor="name">
               First name
             </label>
             <input
               id="name"
-              className="input"
+              className={ui.input}
               autoComplete="given-name"
               autoCapitalize="words"
               autoFocus
@@ -39,11 +40,11 @@ export function NameStep() {
               onChange={(event) => setName(event.target.value)}
             />
           </div>
-          <button className="button" disabled={action.pending}>
+          <button className={ui.button} disabled={action.pending}>
             Continue
           </button>
           {action.error && (
-            <p className="error" role="alert">
+            <p className={ui.error} role="alert">
               {action.error}
             </p>
           )}

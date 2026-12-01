@@ -5,6 +5,7 @@ import { Screen } from '../components/Screen.tsx'
 import { stopwatch } from '../copy.ts'
 import { useAction } from '../hooks.ts'
 import { sendCode, verifyCode } from '../store.ts'
+import * as ui from '../ui.ts'
 
 function EmailStep({ onSent }: { onSent: (email: string) => void }) {
   const [email, setEmail] = useState('')
@@ -20,24 +21,24 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
   }
 
   return (
-    <main className="main main--roomy">
-      <h1 className="display headline">
+    <main className={ui.mainRoomy}>
+      <h1 className={`${ui.display} flex flex-col`}>
         <span>Get swiped in.</span>
-        <span className="headline__second">Swipe someone in.</span>
+        <span className="text-red">Swipe someone in.</span>
       </h1>
-      <p className="lead">
+      <p className={ui.lead}>
         SwipeShare pairs UMD students who need a meal with students at the dining hall who have a
         guest pass to spare.
       </p>
 
-      <form className="form" onSubmit={submit}>
-        <div className="field">
-          <label className="label" htmlFor="email">
+      <form className="flex flex-col gap-4" onSubmit={submit}>
+        <div className="flex flex-col gap-2">
+          <label className={ui.label} htmlFor="email">
             UMD email
           </label>
           <input
             id="email"
-            className="input"
+            className={ui.input}
             type="email"
             inputMode="email"
             autoComplete="email"
@@ -49,19 +50,21 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
             onChange={(event) => setEmail(event.target.value)}
           />
         </div>
-        <button className="button" disabled={action.pending}>
+        <button className={ui.button} disabled={action.pending}>
           Email me a code
         </button>
         {action.error ? (
-          <p className="error" role="alert">
+          <p className={ui.error} role="alert">
             {action.error}
           </p>
         ) : (
-          <p className="small">No password. We send a {CODE_LENGTH}-digit code to sign you in.</p>
+          <p className={ui.small}>
+            No password. We send a {CODE_LENGTH}-digit code to sign you in.
+          </p>
         )}
       </form>
 
-      <p className="fine foot">
+      <p className={`${ui.fine} ${ui.foot}`}>
         A student project. Not affiliated with the University of Maryland or UMD Dining Services.
       </p>
     </main>
@@ -105,26 +108,28 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
   const error = verify.error ?? resend.error
 
   return (
-    <main className="main main--roomy">
-      <h1 className="display">Check your email</h1>
-      <p className="lead">
+    <main className={ui.mainRoomy}>
+      <h1 className={ui.display}>Check your email</h1>
+      <p className={ui.lead}>
         We sent a {CODE_LENGTH}-digit code to <strong>{email}</strong>.
       </p>
 
       <form
-        className="form"
+        className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
           check(code)
         }}
       >
-        <div className="field">
-          <label className="label" htmlFor="code">
+        <div className="flex flex-col gap-2">
+          <label className={ui.label} htmlFor="code">
             Code
           </label>
+          {/* Big, evenly spaced digits in one ordinary field, so paste and the
+              keyboard's code suggestion both work. */}
           <input
             id="code"
-            className="input input--code"
+            className={`${ui.input} text-code font-bold tracking-[0.3em] tabular-nums`}
             inputMode="numeric"
             autoComplete="one-time-code"
             autoFocus
@@ -133,11 +138,11 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
             onChange={(event) => change(event.target.value)}
           />
         </div>
-        <button className="button" disabled={verify.pending || code.length < CODE_LENGTH}>
+        <button className={ui.button} disabled={verify.pending || code.length < CODE_LENGTH}>
           Sign in
         </button>
         {error && (
-          <p className="error" role="alert">
+          <p className={ui.error} role="alert">
             {error}
           </p>
         )}
@@ -146,14 +151,14 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
       <div>
         <button
           type="button"
-          className="link"
+          className={ui.link}
           disabled={wait > 0 || resend.pending}
           onClick={sendAgain}
         >
           {wait > 0 ? `Send a new code in ${stopwatch(wait + 999)}` : 'Send a new code'}
         </button>
         <br />
-        <button type="button" className="link" onClick={onBack}>
+        <button type="button" className={ui.link} onClick={onBack}>
           Use a different email
         </button>
       </div>
