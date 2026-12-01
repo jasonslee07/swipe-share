@@ -9,8 +9,9 @@ primary_region = 'iad'
 
 [env]
   PORT = '3000'
-  # The address people open. Sign-in cookies and the check on where a request
-  # came from both go by it, so it has to match what's in the browser's bar.
+  # The address people open. Sign-in cookies, where Google sends people back
+  # to, and the check on where a request came from all go by it, so it has to
+  # match what's in the browser's bar.
   APP_URL = 'https://swipeshare.fly.dev'
   # On the volume below, so the database outlives deploys and restarts.
   DATABASE_PATH = '/data/swipeshare.db'
@@ -18,7 +19,7 @@ primary_region = 'iad'
   # sign-in attempts count by it.
   TRUST_PROXY = 'Fly-Client-IP'
 
-# The mail settings are secrets, not listed here. See the README.
+# The Google sign-in credentials are secrets, not listed here. See the README.
 
 [mounts]
   source = 'data'

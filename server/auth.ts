@@ -15,7 +15,7 @@ const SESSION_TTL = 90 * 24 * 60 * 60_000
 export type SchoolEmail = {
   /** The account key. One per student, whichever alias they typed. */
   account: string
-  /** The address as typed. The code goes here. */
+  /** The address as typed, or as Google gave it. A code goes here. */
   address: string
 }
 
@@ -99,7 +99,7 @@ export function checkCode(db: Db, account: string, code: string, now: number): C
 
 type UserRow = { id: string; email: string; name: string }
 
-// What a user sees as "their email" is the address they typed, not the account key.
+// What a user sees as "their email" is the address they signed in with, not the account key.
 const USER_COLUMNS = `users.id, COALESCE(NULLIF(users.address, ''), users.email) AS email, users.name`
 
 /** Finds the account for a school email, making it on first sign-in. */
