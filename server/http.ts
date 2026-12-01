@@ -13,6 +13,18 @@ export class HttpError extends Error {
   }
 }
 
+/** Sends the browser to another page. For the few requests that are page loads rather than fetches. */
+export function sendRedirect(res: ServerResponse, location: string, cookies: string[] = []) {
+  res.writeHead(302, {
+    Location: location,
+    'Cache-Control': 'no-store',
+    // The address being left can have a one-time code in it.
+    'Referrer-Policy': 'no-referrer',
+    ...(cookies.length > 0 ? { 'Set-Cookie': cookies } : {}),
+  })
+  res.end()
+}
+
 export function sendJson(res: ServerResponse, status: number, body: unknown) {
   const payload = JSON.stringify(body)
   res.writeHead(status, {

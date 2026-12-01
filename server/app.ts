@@ -16,6 +16,7 @@ import {
 } from './auth.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db.ts'
+import type { GoogleSignIn } from './google.ts'
 import {
   clientIp,
   cookie,
@@ -24,6 +25,7 @@ import {
   readCookie,
   readJson,
   sendJson,
+  sendRedirect,
 } from './http.ts'
 import { createHub } from './hub.ts'
 import type { Mailer } from './mail.ts'
@@ -36,11 +38,16 @@ import type { Clock } from './util.ts'
 const MINUTE = 60_000
 const COOKIE = 'swipeshare_session'
 const COOKIE_MAX_AGE = 90 * 24 * 60 * 60
+/** Holds the ticket for a trip to Google’s sign-in page and back. */
+const TICKET = 'swipeshare_signin'
+const TICKET_MAX_AGE = 10 * 60
 const SWEEP_EVERY = 5_000
 const TIDY_EVERY = 10 * MINUTE
 
 /** Returned by a handler that keeps the response open itself. */
 const STREAM = Symbol('stream')
+/** Returned by a handler that has already answered, by sending the browser somewhere else. */
+const REDIRECTED = Symbol('redirected')
 
 const CODE_ERRORS = {
   wrong: 'wrong_code',
@@ -69,11 +76,15 @@ export type App = ReturnType<typeof createApp>
 export function createApp(deps: {
   db: Db
   config: Config
-  mailer: Mailer
+  /** Sends sign-in codes. Not needed when people sign in through Google. */
+  mailer: Mailer | null
+  /** Signs people in with their Google account, in place of emailed codes. */
+  google?: GoogleSignIn | null
   push: Push
   now?: Clock
 }) {
   const { db, config, mailer, push } = deps
+  const google = deps.google ?? null
   const now = deps.now ?? Date.now
   const matching = createMatching(db, now)
   const hub = createHub()
@@ -136,16 +147,38 @@ export function createApp(deps: {
     if (!user.name) throw new HttpError(400, 'bad_name')
   }
 
+  /** The emailed-code way in. It’s shut while people sign in through Google. */
+  function codeMailer(): Mailer {
+    if (google || !mailer) throw new HttpError(404, 'not_found')
+    return mailer
+  }
+
+  /** Where Google sends people back to. It has to be one of the addresses registered with Google. */
+  function googleCallback(req: IncomingMessage): string {
+    return `${config.appUrl ?? `http://${req.headers.host}`}/api/auth/google/callback`
+  }
+
+  /** Answers a page load by sending the browser on. */
+  function redirect(res: ServerResponse, location: string, cookies: string[] = []) {
+    sendRedirect(res, location, cookies)
+    return REDIRECTED
+  }
+
   const routes: Route[] = [
     {
       method: 'GET',
       path: /^\/api\/session$/,
-      open: (_ctx, user): Session => ({ user, pushKey: push.publicKey }),
+      open: (_ctx, user): Session => ({
+        user,
+        pushKey: push.publicKey,
+        signIn: google ? 'google' : 'code',
+      }),
     },
     {
       method: 'POST',
       path: /^\/api\/auth\/code$/,
       open: async ({ req }) => {
+        const post = codeMailer()
         const body = await readJson(req)
         const email = parseSchoolEmail(body.email, config.emailDomains)
         if (!email) throw new HttpError(400, 'bad_email')
@@ -159,7 +192,7 @@ export function createApp(deps: {
         const issued = issueCode(db, email.account, now())
         if (!issued.ok) throw new HttpError(429, 'too_many_codes')
         try {
-          await mailer.sendCode(email.address, issued.code)
+          await post.sendCode(email.address, issued.code)
         } catch (error) {
           console.error('Could not send the sign-in email:', error)
           forgetCode(db, email.account)
@@ -172,6 +205,7 @@ export function createApp(deps: {
       method: 'POST',
       path: /^\/api\/auth\/verify$/,
       open: async ({ req, res }) => {
+        codeMailer()
         const body = await readJson(req)
         const email = parseSchoolEmail(body.email, config.emailDomains)
         if (!email) throw new HttpError(400, 'bad_email')
@@ -188,6 +222,50 @@ export function createApp(deps: {
         const token = createSession(db, user.id, now())
         res.setHeader('Set-Cookie', cookie(COOKIE, token, COOKIE_MAX_AGE, secureCookies))
         return { user }
+      },
+    },
+    {
+      // A page load, not a fetch: from here the browser goes to Google.
+      method: 'GET',
+      path: /^\/api\/auth\/google$/,
+      open: ({ req, res }) => {
+        if (!google) throw new HttpError(404, 'not_found')
+        const { url, ticket } = google.begin(googleCallback(req))
+        return redirect(res, url, [cookie(TICKET, ticket, TICKET_MAX_AGE, secureCookies)])
+      },
+    },
+    {
+      // Where Google sends the browser back to. Whatever happens, the answer is
+      // a page to go to, with the reason in its address if it didn’t work.
+      method: 'GET',
+      path: /^\/api\/auth\/google\/callback$/,
+      open: async ({ req, res }) => {
+        if (!google) throw new HttpError(404, 'not_found')
+        const spent = cookie(TICKET, '', 0, secureCookies)
+        const turnBack = (problem: 'wrong-account' | 'failed') =>
+          redirect(res, `/#signin=${problem}`, [spent])
+        try {
+          const ip = clientIp(req, config.clientIpHeader)
+          if (!limiter.allow(`google:ip:${ip}`, 30, 15 * MINUTE)) return turnBack('failed')
+
+          const { searchParams } = new URL(req.url ?? '/', 'http://localhost')
+          const ticket = readCookie(req, TICKET)
+          const outcome = await google.finish(searchParams, ticket, googleCallback(req))
+          if (!outcome.ok) {
+            // Changing your mind at Google isn’t a problem to report.
+            if (outcome.reason === 'cancelled') return redirect(res, '/', [spent])
+            return turnBack(outcome.reason)
+          }
+          const email = parseSchoolEmail(outcome.email, config.emailDomains)
+          if (!email) return turnBack('wrong-account')
+
+          const user = findOrCreateUser(db, email, now())
+          const token = createSession(db, user.id, now())
+          return redirect(res, '/', [spent, cookie(COOKIE, token, COOKIE_MAX_AGE, secureCookies)])
+        } catch (error) {
+          console.error(error)
+          return turnBack('failed')
+        }
       },
     },
     {
@@ -353,7 +431,7 @@ export function createApp(deps: {
       if (!pathname.startsWith('/api/')) return false
       try {
         const result = await respond(req, res, pathname)
-        if (result !== STREAM) sendJson(res, 200, result)
+        if (result !== STREAM && result !== REDIRECTED) sendJson(res, 200, result)
       } catch (error) {
         let status = 500
         let code: ErrorCode = 'server_error'

@@ -1,4 +1,4 @@
-import type { AppState, HallStatus, Session, User } from '../shared/api.ts'
+import type { AppState, HallStatus, Session, SignInMethod, User } from '../shared/api.ts'
 import type { HallId } from '../shared/halls.ts'
 import { api, ApiError } from './api.ts'
 import { releasePush, syncPush } from './push.ts'
@@ -9,6 +9,10 @@ export type Store = {
   /** The last attempt to reach the server failed. */
   unreachable: boolean
   user: User | null
+  /** How people sign in on this server: through Google, or with an emailed code. */
+  signIn: SignInMethod
+  /** Why the last try at signing in through Google didn’t work, if it didn’t. */
+  signInProblem: string | null
   /** VAPID public key, for push subscriptions. */
   pushKey: string
   state: AppState | null
@@ -22,6 +26,8 @@ let store: Store = {
   ready: false,
   unreachable: false,
   user: null,
+  signIn: 'code',
+  signInProblem: null,
   pushKey: '',
   state: null,
   skew: 0,
@@ -97,7 +103,12 @@ function signedOut() {
 async function checkSession() {
   try {
     const session = await api<Session>('GET', '/api/session')
-    update({ ready: true, unreachable: false, pushKey: session.pushKey })
+    update({
+      ready: true,
+      unreachable: false,
+      pushKey: session.pushKey,
+      signIn: session.signIn,
+    })
     if (!session.user) return signedOut()
     update({ user: session.user })
     openStream()
@@ -108,7 +119,19 @@ async function checkSession() {
   }
 }
 
+/**
+ * Google sends people back to the front page. When that didn’t end in being
+ * signed in, the reason comes along in the address, which is then tidied up.
+ */
+function takeSignInProblem() {
+  const problem = /^#signin=([a-z-]+)$/.exec(window.location.hash)?.[1]
+  if (!problem) return
+  update({ signInProblem: problem })
+  window.history.replaceState(null, '', window.location.pathname)
+}
+
 export function start() {
+  takeSignInProblem()
   void checkSession()
 
   document.addEventListener('visibilitychange', () => {
@@ -150,6 +173,11 @@ async function send(method: string, path: string, body?: unknown) {
     }
     throw error
   }
+}
+
+/** Leaves for Google’s sign-in page. The server brings the browser back, signed in or not. */
+export function signInWithGoogle() {
+  window.location.assign('/api/auth/google')
 }
 
 export async function sendCode(email: string) {

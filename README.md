@@ -27,9 +27,12 @@ later.
 hall for you. That happens on your phone; your location is never sent to the
 server. What the server knows is the hall you tapped.
 
-**Only students.** You sign in with an `@umd.edu` or `@terpmail.umd.edu` address
-and a 6-digit code sent to it. There are no passwords. Both addresses belong to
-the same person, so they sign in to the same account.
+**Only students.** You sign in with Google, using your UMD account: the one that
+ends in `@terpmail.umd.edu`, or `@umd.edu`. Any other Google account is turned
+away, and the only thing the app asks Google for is your email address. Both
+addresses belong to the same person, so they sign in to the same account. A
+server that isn't set up for Google emails a 6-digit code to the address
+instead.
 
 ## Running it
 
@@ -40,9 +43,10 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:5173. Sign-in codes aren't emailed in development. They're
-printed in the terminal where `pnpm dev` is running, so any `@umd.edu` address
-works.
+Open http://localhost:5173. Unless you've set up Google sign-in (see
+[Settings](#settings)), development signs you in with a code, and the code isn't
+emailed. It's printed in the terminal where `pnpm dev` is running, so any
+`@umd.edu` address works.
 
 To see a match happen you need two people. Open a second browser profile or a
 private window (so it has its own cookies), sign in there with a different
@@ -86,6 +90,9 @@ A few places worth knowing:
 - `server/app.ts` is the API. Each change is pushed to the people it affects over
   a server-sent event stream, and by web push to phones that have notifications
   on.
+- `server/google.ts` is the trip to Google's sign-in page and back, and the
+  checks on what comes back. `server/auth.ts` has the emailed codes and the
+  sessions.
 
 Data lives in one SQLite file (`data/swipeshare.db` by default), created on first
 run.
@@ -94,17 +101,53 @@ run.
 
 All optional in development. Copy `.env.example` to `.env` to change them.
 
-| Variable        | What it does                                                                           |
-| --------------- | -------------------------------------------------------------------------------------- |
-| `PORT`          | Port to listen on. 5173 for `pnpm dev`, 3000 for `pnpm start`.                         |
-| `HOST`          | Interface to listen on. `pnpm dev` stays on `127.0.0.1` unless you change it.          |
-| `APP_URL`       | Where the app is served, like `https://swipeshare.example`. Set this in production.    |
-| `SMTP_URL`      | Mail server for sign-in codes, like `smtps://user:pass@smtp.example.com`.              |
-| `MAIL_FROM`     | The From line on those emails.                                                         |
-| `EMAIL_DOMAINS` | Who can sign in. Defaults to `umd.edu,terpmail.umd.edu`.                               |
-| `DATABASE_PATH` | Where the SQLite file goes.                                                            |
-| `VAPID_SUBJECT` | A `mailto:` or URL that push services can contact you at.                              |
-| `TRUST_PROXY`   | Behind a proxy, the header with the visitor's address. `1` means `X-Forwarded-For`.    |
+| Variable               | What it does                                                                           |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| `PORT`                 | Port to listen on. 5173 for `pnpm dev`, 3000 for `pnpm start`.                         |
+| `HOST`                 | Interface to listen on. `pnpm dev` stays on `127.0.0.1` unless you change it.          |
+| `APP_URL`              | Where the app is served, like `https://swipeshare.example`. Set this in production.    |
+| `GOOGLE_CLIENT_ID`     | With the secret below, turns on signing in with Google.                                |
+| `GOOGLE_CLIENT_SECRET` | The other half. Keep it out of git.                                                    |
+| `SMTP_URL`             | Mail server for sign-in codes, like `smtps://user:pass@smtp.example.com`.              |
+| `MAIL_FROM`            | The From line on those emails.                                                         |
+| `EMAIL_DOMAINS`        | Who can sign in. Defaults to `umd.edu,terpmail.umd.edu`.                               |
+| `DATABASE_PATH`        | Where the SQLite file goes.                                                            |
+| `VAPID_SUBJECT`        | A `mailto:` or URL that push services can contact you at.                              |
+| `TRUST_PROXY`          | Behind a proxy, the header with the visitor's address. `1` means `X-Forwarded-For`.    |
+
+### Signing in with Google
+
+With `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` set, the sign-in screen is one
+button that goes to Google, and emailed codes are turned off. Google says which
+organization an account belongs to, and only the ones in `EMAIL_DOMAINS` get in.
+A personal Gmail account doesn't.
+
+The two values come from a project in the
+[Google Cloud console](https://console.cloud.google.com), which is free:
+
+1. Create a project and open Google Auth Platform.
+2. Under Audience, choose External. Internal only lets in accounts from your own
+   organization, and that isn't UMD's.
+3. Under Data Access, add the `openid` and `userinfo.email` scopes. The app asks
+   for nothing else.
+4. Under Clients, create a client of the type "Web application". Give it an
+   authorized redirect URI for each address the app is opened at, with
+   `/api/auth/google/callback` on the end. That's
+   `https://swipeshare.example/api/auth/google/callback` for the real thing,
+   and `http://localhost:5173/api/auth/google/callback` for `pnpm dev`.
+5. Copy the client ID and the client secret. The secret is only shown once.
+
+The project can stay in "Testing". An app that only asks for an email address
+isn't held to its list of test users.
+
+Google only sends people back to an address on the client's list, letter for
+letter. The server makes that address from `APP_URL`. Without `APP_URL`, as in
+development, it goes by the address in the browser, so open
+`http://localhost:5173` and not `http://127.0.0.1:5173`.
+
+If signing in fails for everyone, look at what the server prints. A wrong secret,
+or a school account that Google files under a domain missing from
+`EMAIL_DOMAINS`, is written down there.
 
 ## Deploying
 
@@ -113,16 +156,17 @@ It's one Node process and one file on disk.
 ```
 pnpm install
 pnpm build
-APP_URL=https://your-domain SMTP_URL=smtps://... MAIL_FROM="SwipeShare <you@your-domain>" pnpm start
+APP_URL=https://your-domain GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... pnpm start
 ```
 
 The same settings can go in a `.env` file instead.
 
 - It has to be served over HTTPS. Browsers won't allow notifications, location or
   the service worker otherwise.
-- `pnpm start` won't run without `SMTP_URL`, because without it nobody could sign
-  in. To try the built app on your own machine, put `MAIL_TO_CONSOLE=1` in `.env`
-  and codes are printed in the terminal like they are in development.
+- `pnpm start` won't run unless there's a way to sign in: the two Google
+  settings, or `SMTP_URL` for emailed codes. To try the built app on your own
+  machine with neither, put `MAIL_TO_CONSOLE=1` in `.env` and codes are printed
+  in the terminal like they are in development.
 - Keep the SQLite file on a disk that survives restarts. It also holds the keys
   that push subscriptions are tied to.
 - If there's a proxy in front, turn off response buffering for `/api/events` and
@@ -142,13 +186,16 @@ and [flyctl](https://fly.io/docs/flyctl/install/). From this folder:
 ```
 fly auth login
 fly apps create swipeshare
-fly secrets set SMTP_URL="smtps://user:pass@smtp.example.com" MAIL_FROM="SwipeShare <you@your-domain>"
+fly secrets set GOOGLE_CLIENT_ID="..." GOOGLE_CLIENT_SECRET="..."
 fly deploy --ha=false
 ```
 
 That puts the app at `https://swipeshare.fly.dev`. From then on, `fly deploy`
 updates it from whatever is in this folder.
 
+- The Google client needs `https://swipeshare.fly.dev/api/auth/google/callback`
+  on its list of redirect URIs. The steps are under
+  [Signing in with Google](#signing-in-with-google).
 - App names are unique across all of Fly. If `swipeshare` is taken, pick another
   and put it in `fly.toml` in two places, `app` and `APP_URL`, before deploying.
 - The first deploy creates the volume the database lives on. Fly keeps a daily
@@ -156,17 +203,22 @@ updates it from whatever is in this folder.
 - There has to be exactly one machine, because live connections are kept in
   memory. `--ha=false` keeps Fly from starting a spare, and `fly.toml` keeps the
   one from being stopped when nobody's connected.
-- No mail account yet? Run `fly secrets set MAIL_TO_CONSOLE=1` instead of the
-  mail line, and the codes show up in `fly logs`. That only works for trying it
-  out yourself: nobody else can read your logs.
+- No Google project yet? Run `fly secrets set MAIL_TO_CONSOLE=1` instead of the
+  Google line. Sign-in then goes by code, and the codes show up in `fly logs`.
+  That only works for trying it out yourself: nobody else can read your logs.
+  For codes sent by real email, set `SMTP_URL` and `MAIL_FROM` the same way.
 - For your own domain, run `fly certs add your-domain`, change `APP_URL` in
-  `fly.toml` to match, and deploy. Sign-in breaks if the two don't match.
+  `fly.toml` to match, add the new address to the Google client's redirect
+  URIs, and deploy. Sign-in breaks if the three don't match.
 - `fly logs` shows what the server prints. `fly status` shows whether it's up.
 
 ## Known limits
 
 - On an iPhone, notifications only work after adding the app to the Home Screen
   (Share, then Add to Home Screen). That's Apple's rule for web apps.
+- Google won't sign anyone in from the browser built into another app, the kind
+  that opens when you tap a link in Instagram or Snapchat. The page has to be
+  opened in Safari or Chrome.
 - A phone can't report its location to a website in the background, so "near a
   hall" means "opened the app near a hall". The check-in is what counts.
 - There's no reporting or blocking yet, no dining hall hours, and no count of how

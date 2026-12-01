@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { createApp } from './app.ts'
 import { loadConfig, loadEnvFile } from './config.ts'
 import { openDb } from './db.ts'
+import { createGoogleSignIn } from './google.ts'
 import { consoleMailer, smtpMailer } from './mail.ts'
 import { createPush } from './push.ts'
 import { createStatic } from './static.ts'
@@ -11,18 +12,24 @@ import { createStatic } from './static.ts'
 loadEnvFile()
 const config = loadConfig(process.env, { port: 3000, host: undefined })
 
+// People sign in through Google if it’s set up, and with a code sent by email if not.
+const google = config.google
+  ? createGoogleSignIn({ ...config.google, domains: config.emailDomains })
+  : null
 const mailer = config.smtpUrl
   ? smtpMailer(config.smtpUrl, config.mailFrom)
   : process.env.MAIL_TO_CONSOLE === '1'
     ? consoleMailer()
     : null
-if (!mailer) {
-  console.error('SMTP_URL is not set, so sign-in codes have nowhere to go. See .env.example.')
+if (!google && !mailer) {
+  console.error(
+    'Nobody could sign in: set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or SMTP_URL. See .env.example.',
+  )
   process.exit(1)
 }
 
 const db = openDb(config.dbPath)
-const app = createApp({ db, config, mailer, push: createPush(db, config.vapidSubject) })
+const app = createApp({ db, config, mailer, google, push: createPush(db, config.vapidSubject) })
 const serveStatic = createStatic('dist')
 
 const server = createServer((req, res) => {
