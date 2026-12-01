@@ -1,0 +1,150 @@
+/* Tailwind only looks for class names in the app itself (this folder and the
+   page it loads into), not in the server, the docs or the tests. */
+@import 'tailwindcss' source(none);
+@source './**/*.{ts,tsx}';
+@source '../index.html';
+
+@theme {
+  /* University of Maryland palette, from brand.umd.edu. These replace
+     Tailwind's own colors: nothing else is available on purpose. */
+  --color-*: initial;
+  --color-red: #e21833;
+  --color-gold: #ffd200;
+  --color-black: #000;
+  --color-white: #fff;
+  --color-gray-dark: #454545;
+  --color-gray-medium: #757575;
+  --color-gray-light: #e6e6e6;
+  /* Red while it's being pressed. Not a brand color. */
+  --color-red-pressed: #b3122a;
+
+  /* Overpass is the open-source face UMD approves in place of Interstate. */
+  --font-sans: 'Overpass Variable', Interstate, Helvetica, Arial, sans-serif;
+
+  /* The type scale, smallest to largest. Body text is 1.0625rem (17px). */
+  --text-*: initial;
+  --text-fine: 0.875rem;
+  --text-small: 0.9375rem;
+  --text-compact: 1rem;
+  --text-wordmark: 1.125rem;
+  --text-lead: 1.1875rem;
+  --text-fact: 1.25rem;
+  --text-band: 1.5rem;
+  --text-code: 1.75rem;
+  --text-display: 2.5rem;
+  --text-timer: 4.5rem;
+  /* The two tabs on the home screen. They shrink a little on the narrowest
+     phones so both always fit on one line. */
+  --text-tab: clamp(1.125rem, 5.6vw, 1.375rem);
+}
+
+/* Colors that depend on the surface an element is on. `text-ink` is black on
+   a white screen and white on a red one, so one button works on all of them. */
+@theme inline {
+  --color-surface: var(--bg);
+  --color-ink: var(--ink);
+  --color-copy: var(--text);
+  --color-mark: var(--mark);
+  --color-action: var(--action);
+  --color-action-ink: var(--action-ink);
+  --color-action-pressed: var(--action-pressed);
+  --color-alert: var(--alert);
+}
+
+/* A surface is one full screen in one color. Each of these sets the values
+   the colors above read from. */
+@utility surface-paper {
+  --bg: var(--color-white);
+  --ink: var(--color-black);
+  --text: var(--color-gray-dark);
+  --mark: var(--color-red);
+  --action: var(--color-red);
+  --action-ink: var(--color-white);
+  --action-pressed: var(--color-red-pressed);
+  --alert: var(--color-red);
+}
+
+@utility surface-gold {
+  --bg: var(--color-gold);
+  --ink: var(--color-black);
+  --text: var(--color-black);
+  --mark: var(--color-black);
+  --action: var(--color-black);
+  --action-ink: var(--color-white);
+  --action-pressed: var(--color-gray-dark);
+  --alert: var(--color-black);
+}
+
+@utility surface-red {
+  --bg: var(--color-red);
+  --ink: var(--color-white);
+  --text: var(--color-white);
+  --mark: var(--color-white);
+  --action: var(--color-white);
+  --action-ink: var(--color-black);
+  --action-pressed: var(--color-gray-light);
+  --alert: var(--color-white);
+}
+
+@utility surface-black {
+  --bg: var(--color-black);
+  --ink: var(--color-white);
+  --text: var(--color-white);
+  --mark: var(--color-white);
+  --action: var(--color-white);
+  --action-ink: var(--color-black);
+  --action-pressed: var(--color-gray-light);
+  --alert: var(--color-white);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    background-color: var(--color-white);
+    text-size-adjust: 100%;
+    /* Tailwind's base styles switch off the highlight a phone draws on
+       whatever was tapped. Keep the browser's own. */
+    -webkit-tap-highlight-color: revert;
+  }
+
+  /* The page behind a full-color screen matches it, so pulling past the edge
+     on a phone doesn't flash white. */
+  html[data-tone='gold'] {
+    background-color: var(--color-gold);
+  }
+  html[data-tone='red'] {
+    background-color: var(--color-red);
+  }
+  html[data-tone='black'] {
+    background-color: var(--color-black);
+  }
+
+  body {
+    font-size: 1.0625rem;
+    line-height: 1.45;
+    color: var(--color-gray-dark);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Buttons show being pressed themselves, so they skip the tap highlight. */
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  strong {
+    font-weight: 700;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ink, var(--color-black));
+    outline-offset: 3px;
+  }
+
+  /* Tailwind's base styles also remove the red glow Firefox puts on a field
+     that failed its check. Keep that too. */
+  :-moz-ui-invalid {
+    box-shadow: revert;
+  }
+}
