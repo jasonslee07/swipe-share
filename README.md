@@ -57,7 +57,7 @@ either way.
 Other commands:
 
 ```
-pnpm test     # server and shared code
+pnpm test     # everything outside the React app
 pnpm lint
 pnpm build    # type-check, then build the app into dist/
 pnpm start    # serve dist/ and the API on one port
@@ -70,7 +70,7 @@ shared/   the hall list, the timings, API types, distance math (used by both sid
 server/   sign-in, matching, live updates, push notifications, static files
 src/      the React app
 public/   icons, web app manifest, service worker
-scripts/  redraws the PNG icons from the same shapes as the favicon
+scripts/  the `pnpm dev` runner, and a script that redraws the PNG icons
 docs/     design notes
 ```
 
@@ -126,7 +126,9 @@ The same settings can go in a `.env` file instead.
 - Keep the SQLite file on a disk that survives restarts. It also holds the keys
   that push subscriptions are tied to.
 - If there's a proxy in front, turn off response buffering for `/api/events` and
-  give it a long read timeout. That's the live connection.
+  give it a long read timeout. That's the live connection. Also set
+  `TRUST_PROXY=1`, or every visitor looks like the same address to the rate
+  limits.
 - Run a single instance. Live connections and rate limits are kept in memory.
 
 ## Known limits

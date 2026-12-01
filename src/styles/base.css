@@ -185,7 +185,8 @@ strong {
 }
 
 .strip {
-  padding: 0.375rem var(--gutter);
+  /* Clear of the notch when the app is running from the Home Screen. */
+  padding: max(0.375rem, env(safe-area-inset-top)) var(--gutter) 0.375rem;
   background: var(--black);
   color: var(--white);
   font-weight: 700;

@@ -140,10 +140,11 @@
   flex: none;
 }
 
-/* The two sides of the app. Set like headings, because they are the heading. */
+/* The two sides of the app. Set like headings, because they are the heading.
+   They shrink a little on the narrowest phones so both always fit on one line. */
 .tabs {
   display: flex;
-  gap: 1.5rem;
+  gap: clamp(1rem, 5vw, 1.5rem);
   border-bottom: 1px solid var(--gray-light);
 }
 
@@ -155,8 +156,9 @@
   background: none;
   color: var(--gray-medium);
   font-weight: 800;
-  font-size: 1.375rem;
+  font-size: clamp(1.125rem, 5.6vw, 1.375rem);
   letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .tab[aria-selected='true'] {
