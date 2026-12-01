@@ -1,0 +1,19 @@
+# What stays out of the image build. Above all: the local database and secrets.
+data
+.env*
+
+# Rebuilt inside the image.
+node_modules
+dist
+
+# Not needed to build or run the app.
+.git
+.vscode
+.idea
+docs
+README.md
+Dockerfile
+.dockerignore
+fly.toml
+*.log
+**/*.test.ts
