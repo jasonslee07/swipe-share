@@ -1,32 +1,152 @@
-# React + TypeScript + Vite
+# SwipeShare
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Dining hall guest passes, shared between UMD students.
 
-Currently, two official plugins are available:
+A student at the door who needs a meal asks for a swipe. Students at that dining
+hall who have a guest pass to spare get a notification. One of them accepts, the
+two meet at the entrance, the donor swipes them in, and both tap done.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+This is the MVP. It's a web app that works like a phone app: it can be added to
+the Home Screen and can send notifications.
 
-## React Compiler
+## How it works
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+**Asking.** Pick the hall you're at and tap "Request a swipe". The request stays
+open for 15 minutes.
 
-## Expanding the Oxlint configuration
+**Giving.** Tap "I'm at [hall]" when you're there. You're listed for 45 minutes.
+If someone asks at that hall, you get a notification and see them in the app.
+The first donor to accept gets the request.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+**Meeting.** Both people see the hall, where to meet, and each other's first
+name. Either one can add a short note ("red backpack") so they're easy to spot.
+After the swipe, both tap done. If only one does, it's marked done five minutes
+later.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+**Location is optional.** If you turn it on, the app uses it to pick the closest
+hall for you. That happens on your phone; your location is never sent to the
+server. What the server knows is the hall you tapped.
+
+**Only students.** You sign in with an `@umd.edu` or `@terpmail.umd.edu` address
+and a 6-digit code sent to it. There are no passwords. Both addresses belong to
+the same person, so they sign in to the same account.
+
+## Running it
+
+You need Node 24 or newer and pnpm.
+
+```
+pnpm install
+pnpm dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open http://localhost:5173. Sign-in codes aren't emailed in development. They're
+printed in the terminal where `pnpm dev` is running, so any `@umd.edu` address
+works.
+
+To see a match happen you need two people. Open a second browser profile or a
+private window (so it has its own cookies), sign in there with a different
+address, check in at a hall in one window and ask for a swipe at the same hall in
+the other.
+
+Notifications and location need a secure page. `localhost` counts. A phone on
+your Wi-Fi reaching your laptop by IP address doesn't, so on a phone those two
+features only work once the app is deployed over HTTPS. Everything else works
+either way.
+
+Other commands:
+
+```
+pnpm test     # server and shared code
+pnpm lint
+pnpm build    # type-check, then build the app into dist/
+pnpm start    # serve dist/ and the API on one port
+```
+
+## What's where
+
+```
+shared/   the hall list, the timings, API types, distance math (used by both sides)
+server/   sign-in, matching, live updates, push notifications, static files
+src/      the React app
+public/   icons, web app manifest, service worker
+scripts/  redraws the PNG icons from the same shapes as the favicon
+docs/     design notes
+```
+
+A few places worth knowing:
+
+- `shared/halls.ts` is the list of dining halls, with where to meet at each one.
+  The meeting spots are generic right now ("Front entrance, before the
+  registers"). Edit them to say something a student would recognize.
+- `shared/rules.ts` has every timing: how long a request stays open, how long a
+  check-in lasts, and so on.
+- `server/matching.ts` is the whole matching model, with `matching.test.ts`
+  beside it. It doesn't know about HTTP.
+- `server/app.ts` is the API. Each change is pushed to the people it affects over
+  a server-sent event stream, and by web push to phones that have notifications
+  on.
+
+Data lives in one SQLite file (`data/swipeshare.db` by default), created on first
+run.
+
+## Settings
+
+All optional in development. Copy `.env.example` to `.env` to change them.
+
+| Variable        | What it does                                                                           |
+| --------------- | -------------------------------------------------------------------------------------- |
+| `PORT`          | Port to listen on. 5173 for `pnpm dev`, 3000 for `pnpm start`.                         |
+| `HOST`          | Interface to listen on. `pnpm dev` stays on `127.0.0.1` unless you change it.          |
+| `APP_URL`       | Where the app is served, like `https://swipeshare.example`. Set this in production.    |
+| `SMTP_URL`      | Mail server for sign-in codes, like `smtps://user:pass@smtp.example.com`.              |
+| `MAIL_FROM`     | The From line on those emails.                                                         |
+| `EMAIL_DOMAINS` | Who can sign in. Defaults to `umd.edu,terpmail.umd.edu`.                               |
+| `DATABASE_PATH` | Where the SQLite file goes.                                                            |
+| `VAPID_SUBJECT` | A `mailto:` or URL that push services can contact you at.                              |
+| `TRUST_PROXY`   | Set to `1` behind a reverse proxy so rate limits see real client addresses.            |
+
+## Deploying
+
+It's one Node process and one file on disk.
+
+```
+pnpm install
+pnpm build
+APP_URL=https://your-domain SMTP_URL=smtps://... MAIL_FROM="SwipeShare <you@your-domain>" pnpm start
+```
+
+The same settings can go in a `.env` file instead.
+
+- It has to be served over HTTPS. Browsers won't allow notifications, location or
+  the service worker otherwise.
+- `pnpm start` won't run without `SMTP_URL`, because without it nobody could sign
+  in. To try the built app on your own machine, put `MAIL_TO_CONSOLE=1` in `.env`
+  and codes are printed in the terminal like they are in development.
+- Keep the SQLite file on a disk that survives restarts. It also holds the keys
+  that push subscriptions are tied to.
+- If there's a proxy in front, turn off response buffering for `/api/events` and
+  give it a long read timeout. That's the live connection.
+- Run a single instance. Live connections and rate limits are kept in memory.
+
+## Known limits
+
+- On an iPhone, notifications only work after adding the app to the Home Screen
+  (Share, then Add to Home Screen). That's Apple's rule for web apps.
+- A phone can't report its location to a website in the background, so "near a
+  hall" means "opened the app near a hall". The check-in is what counts.
+- There's no reporting or blocking yet, no dining hall hours, and no count of how
+  many guest passes someone has left.
+
+## Tech
+
+React and Vite for the app. Plain Node for the server: `node:http`, `node:sqlite`,
+server-sent events, and TypeScript run directly without a build step. The only
+server dependencies are `web-push` and `nodemailer`. `node:sqlite` is still
+marked experimental in Node 24; all database access goes through `server/db.ts`
+if that ever needs to change.
+
+---
+
+SwipeShare is a student project. It isn't affiliated with or endorsed by the
+University of Maryland or UMD Dining Services.
