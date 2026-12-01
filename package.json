@@ -3,20 +3,28 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.ts",
     "build": "tsc -b && vite build",
-    "lint": "oxlint",
-    "preview": "vite preview"
+    "start": "node --disable-warning=ExperimentalWarning server/main.ts",
+    "test": "node --test --test-timeout=30000 --disable-warning=ExperimentalWarning \"server/**/*.test.ts\" \"shared/**/*.test.ts\" \"scripts/**/*.test.ts\"",
+    "lint": "oxlint"
   },
   "dependencies": {
+    "@fontsource-variable/overpass": "^5.3.0",
+    "nodemailer": "^10.6.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
