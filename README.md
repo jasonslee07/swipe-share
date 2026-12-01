@@ -145,6 +145,10 @@ letter. The server makes that address from `APP_URL`. Without `APP_URL`, as in
 development, it goes by the address in the browser, so open
 `http://localhost:5173` and not `http://127.0.0.1:5173`.
 
+If signing in fails for everyone, look at what the server prints. A wrong secret,
+or a school account that Google files under a domain missing from
+`EMAIL_DOMAINS`, is written down there.
+
 ## Deploying
 
 It's one Node process and one file on disk.

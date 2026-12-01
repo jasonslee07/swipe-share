@@ -35,6 +35,11 @@ function same(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y)
 }
 
+/** The part of an address after the @, in lower case. */
+function domainOf(address: string): string {
+  return address.slice(address.lastIndexOf('@') + 1).toLowerCase()
+}
+
 /** What an ID token says about the account. */
 function readClaims(idToken: unknown): Record<string, unknown> | null {
   const payload = typeof idToken === 'string' ? idToken.split('.')[1] : undefined
@@ -94,7 +99,12 @@ export function createGoogleSignIn(options: {
       const returned = query.get('state')
       // Not the browser that started this, or it started too long ago.
       if (!state || !nonce || !verifier || !returned || !same(state, returned)) return failed
-      if (query.get('error') === 'access_denied') return { ok: false, reason: 'cancelled' }
+      const problem = query.get('error')
+      if (problem === 'access_denied') return { ok: false, reason: 'cancelled' }
+      if (problem) {
+        log(`Google sent a sign-in back with an error: ${JSON.stringify(problem.slice(0, 80))}`)
+        return failed
+      }
       const code = query.get('code')
       if (!code) return failed
 
@@ -144,6 +154,15 @@ export function createGoogleSignIn(options: {
       // which one. A personal Gmail account has none.
       const { hd, email } = claims
       if (typeof hd !== 'string' || !domains.includes(hd.toLowerCase())) {
+        // A school address that Google files under some other organization is
+        // worth a line. If that's how the school is set up, nobody can get in
+        // until that organization is added to the domains.
+        if (typeof email === 'string' && domains.includes(domainOf(email))) {
+          const organization = typeof hd === 'string' ? JSON.stringify(hd) : 'no organization'
+          log(
+            `Turned away a Google account with a school address. Google files it under ${organization}, not ${domains.join(' or ')}.`,
+          )
+        }
         return { ok: false, reason: 'wrong-account' }
       }
       if (claims.email_verified !== true || typeof email !== 'string') return failed

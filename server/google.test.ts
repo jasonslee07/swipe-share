@@ -144,18 +144,21 @@ test('either of the school’s domains counts, however Google spells it', async 
 })
 
 test('an account from anywhere else is turned away', async () => {
-  const elsewhere: Record<string, unknown>[] = [
+  // Each with what should be written down about it, if anything.
+  const elsewhere: [Record<string, unknown>, RegExp | null][] = [
     // A personal Gmail account doesn't belong to an organization at all.
-    { hd: undefined, email: 'testudo@gmail.com' },
-    { hd: 'gmail.com', email: 'testudo@gmail.com' },
-    { hd: 'towson.edu', email: 'testudo@towson.edu' },
+    [{ hd: undefined, email: 'testudo@gmail.com' }, null],
+    [{ hd: 'gmail.com', email: 'testudo@gmail.com' }, null],
+    [{ hd: 'towson.edu', email: 'testudo@towson.edu' }, null],
     // The address looks right, but Google doesn't say the account is the school's.
-    { hd: undefined, email: 'testudo@terpmail.umd.edu' },
-    { hd: 'umd.edu.example.com', email: 'testudo@terpmail.umd.edu' },
-    { hd: 42, email: 'testudo@terpmail.umd.edu' },
+    // If the school's domains were set up wrong, this is what every student
+    // would look like, so it's written down for whoever runs the server.
+    [{ hd: undefined, email: 'testudo@terpmail.umd.edu' }, /under no organization, not umd\.edu or terpmail\.umd\.edu/],
+    [{ hd: 'umd.edu.example.com', email: 'Testudo@TerpMail.UMD.edu' }, /under "umd\.edu\.example\.com", not umd\.edu/],
+    [{ hd: 42, email: 'testudo@umd.edu' }, /under no organization/],
   ]
-  for (const overrides of elsewhere) {
-    const { google, begin, claims, googleSays, comeBack } = setUp()
+  for (const [overrides, note] of elsewhere) {
+    const { google, begin, claims, googleSays, comeBack, logged } = setUp()
     const { ticket, state, nonce } = begin()
     googleSays(claims(nonce, overrides))
     assert.deepEqual(
@@ -163,6 +166,14 @@ test('an account from anywhere else is turned away', async () => {
       { ok: false, reason: 'wrong-account' },
       JSON.stringify(overrides),
     )
+    if (note) {
+      assert.equal(logged.length, 1, JSON.stringify(overrides))
+      assert.match(logged[0], note)
+      // Which organization, never whose account.
+      assert.doesNotMatch(logged[0], /testudo/i)
+    } else {
+      assert.deepEqual(logged, [], JSON.stringify(overrides))
+    }
   }
 })
 
@@ -189,13 +200,37 @@ test('an answer that doesn’t belong to this browser is refused without asking 
 })
 
 test('backing out at Google is not treated as a failure', async () => {
-  const { google, begin, comeBack, asked } = setUp()
+  const { google, begin, comeBack, asked, logged } = setUp()
   const { ticket, state } = begin()
 
   const outcome = await google.finish(comeBack(state, { error: 'access_denied' }), ticket, REDIRECT)
 
   assert.deepEqual(outcome, { ok: false, reason: 'cancelled' })
   assert.equal(asked.length, 0)
+  assert.deepEqual(logged, [])
+})
+
+test('any other error Google sends back fails the sign-in and is written down', async () => {
+  const { google, begin, comeBack, asked, logged } = setUp()
+  const { ticket, state } = begin()
+  const failed = { ok: false, reason: 'failed' }
+
+  // Even with a code beside it, an error is an error.
+  const back = comeBack(state, { error: 'server_error', code: 'the-code' })
+  assert.deepEqual(await google.finish(back, ticket, REDIRECT), failed)
+  assert.equal(asked.length, 0)
+  assert.deepEqual(logged, ['Google sent a sign-in back with an error: "server_error"'])
+
+  // Only what this browser's own sign-in came back with. Anyone can make up an address.
+  const madeUp = comeBack('not-the-state', { error: 'server_error' })
+  assert.deepEqual(await google.finish(madeUp, ticket, REDIRECT), failed)
+  assert.equal(logged.length, 1)
+
+  // And only so much of it, on one line.
+  const long = comeBack(state, { error: `first line\nsecond line ${'x'.repeat(500)}` })
+  assert.deepEqual(await google.finish(long, ticket, REDIRECT), failed)
+  assert.equal(logged.length, 2)
+  assert.ok(logged[1].length < 150 && !logged[1].includes('\n'), logged[1])
 })
 
 test('a token that doesn’t check out is refused', async () => {
