@@ -1,5 +1,6 @@
 import { NAME_MAX, REQUEST_TTL } from '../shared/rules.ts'
 import { ApiError } from './api.ts'
+import { PushUnavailable } from './push.ts'
 
 const MESSAGES: Record<string, string> = {
   offline: 'Can’t reach SwipeShare. Check your connection and try again.',
@@ -19,6 +20,9 @@ const MESSAGES: Record<string, string> = {
 
 /** A sentence for the person looking at the screen. */
 export function explain(error: unknown): string {
+  if (error instanceof PushUnavailable) {
+    return 'This browser couldn’t set up notifications. Keep SwipeShare open instead.'
+  }
   const code = error instanceof ApiError ? error.code : ''
   return MESSAGES[code] ?? 'Something went wrong. Try again.'
 }

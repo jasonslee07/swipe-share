@@ -74,24 +74,35 @@ export async function syncPush(key: string) {
   }
 }
 
+/** The browser has the notification API but couldn't set a subscription up. */
+export class PushUnavailable extends Error {}
+
 /** Has to be called from a tap. Browsers only show the permission prompt then. */
 export async function enablePush(key: string) {
   if (!supported) return
-  const permission = await Notification.requestPermission()
-  if (permission !== 'granted') return set(permission === 'denied' ? 'blocked' : 'off')
 
   const bytes = keyBytes(key)
-  const registration = await navigator.serviceWorker.ready
-  let subscription = await registration.pushManager.getSubscription()
-  if (subscription && !sameKey(subscription, bytes)) {
-    // Left over from a server with different keys. It can't be reused.
-    await subscription.unsubscribe()
-    subscription = null
+  let subscription: PushSubscription | null
+  try {
+    const permission = await Notification.requestPermission()
+    if (permission !== 'granted') return set(permission === 'denied' ? 'blocked' : 'off')
+
+    const registration = await navigator.serviceWorker.ready
+    subscription = await registration.pushManager.getSubscription()
+    if (subscription && !sameKey(subscription, bytes)) {
+      // Left over from a server with different keys. It can't be reused.
+      await subscription.unsubscribe()
+      subscription = null
+    }
+    subscription ??= await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: bytes,
+    })
+  } catch {
+    // Some browsers have no push service behind the API (embedded ones, or
+    // ones with it switched off), and only say so at this point.
+    throw new PushUnavailable()
   }
-  subscription ??= await registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: bytes,
-  })
   await api('PUT', '/api/push', subscription.toJSON())
   set('on')
 }
