@@ -16,6 +16,12 @@ import { openDb } from './db.ts'
 const DOMAINS = ['umd.edu', 'terpmail.umd.edu']
 const T0 = 1_800_000_000_000
 
+function school(address: string) {
+  const email = parseSchoolEmail(address, DOMAINS)
+  assert.ok(email)
+  return email
+}
+
 function issue(db: ReturnType<typeof openDb>, account: string, now: number): string {
   const issued = issueCode(db, account, now)
   assert.ok(issued.ok)
@@ -108,17 +114,23 @@ test('codes cannot be requested back to back', () => {
   assert.ok(issueCode(db, 'testudo@umd.edu', T0 + CODE_RESEND_GAP).ok)
 })
 
-test('signing in twice gives the same user', () => {
+test('either address signs in to the same account, and shows the one that was typed', () => {
   const db = openDb(':memory:')
-  const first = findOrCreateUser(db, 'testudo@umd.edu', T0)
-  const second = findOrCreateUser(db, 'testudo@umd.edu', T0 + 1000)
-  assert.equal(first.id, second.id)
+  const first = findOrCreateUser(db, school('testudo@umd.edu'), T0)
   assert.equal(first.name, '')
+  assert.equal(first.email, 'testudo@umd.edu')
+  const token = createSession(db, first.id, T0)
+
+  const second = findOrCreateUser(db, school('Testudo+dining@terpmail.umd.edu'), T0 + 1000)
+
+  assert.equal(second.id, first.id)
+  assert.equal(second.email, 'testudo+dining@terpmail.umd.edu')
+  assert.equal(sessionUser(db, token, T0 + 2000)?.email, 'testudo+dining@terpmail.umd.edu')
 })
 
 test('a session finds its user until it is ended', () => {
   const db = openDb(':memory:')
-  const user = findOrCreateUser(db, 'testudo@umd.edu', T0)
+  const user = findOrCreateUser(db, school('testudo@umd.edu'), T0)
   const token = createSession(db, user.id, T0)
 
   assert.equal(sessionUser(db, token, T0 + 1000)?.id, user.id)
@@ -130,7 +142,7 @@ test('a session finds its user until it is ended', () => {
 
 test('a session expires eventually', () => {
   const db = openDb(':memory:')
-  const user = findOrCreateUser(db, 'testudo@umd.edu', T0)
+  const user = findOrCreateUser(db, school('testudo@umd.edu'), T0)
   const token = createSession(db, user.id, T0)
   const year = 365 * 24 * 60 * 60_000
   assert.equal(sessionUser(db, token, T0 + year), null)

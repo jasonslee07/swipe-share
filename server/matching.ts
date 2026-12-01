@@ -107,7 +107,9 @@ export type Matching = ReturnType<typeof createMatching>
 
 export function createMatching(db: Db, now: Clock) {
   const sql = {
-    user: db.prepare('SELECT id, email, name FROM users WHERE id = ?'),
+    user: db.prepare(
+      `SELECT id, COALESCE(NULLIF(address, ''), email) AS email, name FROM users WHERE id = ?`,
+    ),
     totals: db.prepare(
       `SELECT
          (SELECT COUNT(*) FROM requests WHERE donor_id = :user AND status = 'completed') AS given,

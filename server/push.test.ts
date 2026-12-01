@@ -52,8 +52,8 @@ test('the signing keys are made once and then kept', () => {
 test('a phone belongs to whoever subscribed on it last', () => {
   const db = openDb(':memory:')
   const push = createPush(db, 'mailto:test@example.com')
-  const ada = findOrCreateUser(db, 'ada@umd.edu', 1)
-  const ben = findOrCreateUser(db, 'ben@umd.edu', 1)
+  const ada = findOrCreateUser(db, { account: 'ada@umd.edu', address: 'ada@umd.edu' }, 1)
+  const ben = findOrCreateUser(db, { account: 'ben@umd.edu', address: 'ben@umd.edu' }, 1)
   const target = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', ...keys }
   const owners = () =>
     db.prepare('SELECT user_id FROM push_subscriptions').all().map((row) => row.user_id)

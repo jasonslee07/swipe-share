@@ -20,7 +20,8 @@ function setup() {
 
   /** Adds a user and returns their id. */
   function user(name: string): string {
-    const created = findOrCreateUser(db, `${name.toLowerCase()}@umd.edu`, t)
+    const address = `${name.toLowerCase()}@umd.edu`
+    const created = findOrCreateUser(db, { account: address, address }, t)
     renameUser(db, created.id, name)
     return created.id
   }

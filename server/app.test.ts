@@ -192,11 +192,11 @@ test('signing in takes a school email and the code sent to it', async (t) => {
     code,
   })
   assert.equal(verified.status, 200)
-  assert.equal(verified.body.user.email, 'testudo@umd.edu')
+  assert.equal(verified.body.user.email, 'testudo@terpmail.umd.edu')
   assert.match(browser.cookie, /^swipeshare_session=.{20,}/)
 
   const after = await browser.call<Session>('GET', '/api/session')
-  assert.equal(after.body.user?.email, 'testudo@umd.edu')
+  assert.equal(after.body.user?.email, 'testudo@terpmail.umd.edu')
 })
 
 test('the session cookie is kept away from scripts and other sites', async (t) => {

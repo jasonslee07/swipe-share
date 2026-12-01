@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 export type Db = DatabaseSync
 
 // Append only. Each entry runs once, in order; the index is stored in user_version.
-const MIGRATIONS = [
+export const MIGRATIONS = [
   `
   CREATE TABLE users (
     id TEXT PRIMARY KEY,
@@ -80,6 +80,11 @@ const MIGRATIONS = [
     value TEXT NOT NULL
   ) STRICT;
   `,
+  `
+  -- users.email is the account key (jdoe@umd.edu). This is the address the
+  -- person actually typed the last time they signed in, to show back to them.
+  ALTER TABLE users ADD COLUMN address TEXT NOT NULL DEFAULT '';
+  `,
 ]
 
 export function openDb(file: string): Db {
@@ -94,9 +99,10 @@ export function openDb(file: string): Db {
   return db
 }
 
-function migrate(db: Db) {
+/** Brings a database up to the newest schema, or to `target` if given. */
+export function migrate(db: Db, target = MIGRATIONS.length) {
   const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-  for (let version = row.user_version; version < MIGRATIONS.length; version++) {
+  for (let version = row.user_version; version < target; version++) {
     transaction(db, () => {
       db.exec(MIGRATIONS[version])
       db.exec(`PRAGMA user_version = ${version + 1}`)

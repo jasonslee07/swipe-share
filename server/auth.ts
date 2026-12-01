@@ -99,18 +99,22 @@ export function checkCode(db: Db, account: string, code: string, now: number): C
 
 type UserRow = { id: string; email: string; name: string }
 
-export function findOrCreateUser(db: Db, account: string, now: number): User {
-  const existing = db.prepare('SELECT id, email, name FROM users WHERE email = ?').get(account) as
-    | UserRow
+// What a user sees as "their email" is the address they typed, not the account key.
+const USER_COLUMNS = `users.id, COALESCE(NULLIF(users.address, ''), users.email) AS email, users.name`
+
+/** Finds the account for a school email, making it on first sign-in. */
+export function findOrCreateUser(db: Db, email: SchoolEmail, now: number): User {
+  const existing = db.prepare('SELECT id, name FROM users WHERE email = ?').get(email.account) as
+    | { id: string; name: string }
     | undefined
-  if (existing) return { ...existing }
-  const user: User = { id: newId(), email: account, name: '' }
-  db.prepare('INSERT INTO users (id, email, name, created_at) VALUES (?, ?, ?, ?)').run(
-    user.id,
-    user.email,
-    user.name,
-    now,
-  )
+  if (existing) {
+    db.prepare('UPDATE users SET address = ? WHERE id = ?').run(email.address, existing.id)
+    return { id: existing.id, email: email.address, name: existing.name }
+  }
+  const user: User = { id: newId(), email: email.address, name: '' }
+  db.prepare(
+    'INSERT INTO users (id, email, address, name, created_at) VALUES (?, ?, ?, ?, ?)',
+  ).run(user.id, email.account, email.address, user.name, now)
   return user
 }
 
@@ -134,7 +138,7 @@ export function createSession(db: Db, userId: string, now: number): string {
 export function sessionUser(db: Db, token: string, now: number): User | null {
   const row = db
     .prepare(
-      `SELECT users.id, users.email, users.name
+      `SELECT ${USER_COLUMNS}
        FROM sessions JOIN users ON users.id = sessions.user_id
        WHERE sessions.token_hash = ? AND sessions.expires_at > ?`,
     )

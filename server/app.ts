@@ -183,7 +183,7 @@ export function createApp(deps: {
         const result = checkCode(db, email.account, code, now())
         if (result !== 'ok') throw new HttpError(400, CODE_ERRORS[result])
 
-        const user = findOrCreateUser(db, email.account, now())
+        const user = findOrCreateUser(db, email, now())
         const token = createSession(db, user.id, now())
         res.setHeader('Set-Cookie', cookie(COOKIE, token, COOKIE_MAX_AGE, secureCookies))
         return { user }
