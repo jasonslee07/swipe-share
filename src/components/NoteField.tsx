@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { Engagement } from '../../shared/api.ts'
 import { NOTE_MAX } from '../../shared/rules.ts'
 import { saveNote } from '../store.ts'
+import * as ui from '../ui.ts'
 
 const SAVE_AFTER = 800
 
@@ -31,18 +32,18 @@ export function NoteField({ engagement, label }: { engagement: Engagement; label
 
   return (
     <form
-      className="field"
+      className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault()
         save(text)
       }}
     >
-      <label className="label" htmlFor="note">
+      <label className={ui.label} htmlFor="note">
         {label}
       </label>
       <input
         id="note"
-        className="input"
+        className={ui.input}
         value={text}
         maxLength={NOTE_MAX}
         placeholder="Red backpack, by the doors"

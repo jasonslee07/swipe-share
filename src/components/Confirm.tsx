@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import * as ui from '../ui.ts'
 
 /** A quiet link that asks once more before doing something the other person will feel. */
 export function Confirm(props: {
@@ -14,25 +15,25 @@ export function Confirm(props: {
 
   if (!asking) {
     return (
-      <button type="button" className="link" onClick={() => setAsking(true)}>
+      <button type="button" className={ui.link} onClick={() => setAsking(true)}>
         {label}
       </button>
     )
   }
 
   return (
-    <div className="confirm" role="group" aria-label={question}>
-      <p className="label">{question}</p>
-      <div className="confirm__choices">
+    <div className="flex flex-col gap-2" role="group" aria-label={question}>
+      <p className={ui.label}>{question}</p>
+      <div className="flex items-center gap-5">
         <button
           type="button"
-          className="button button--outline button--compact"
+          className={ui.buttonOutlineCompact}
           disabled={pending}
           onClick={onConfirm}
         >
           {yes}
         </button>
-        <button type="button" className="link" onClick={() => setAsking(false)}>
+        <button type="button" className={ui.link} onClick={() => setAsking(false)}>
           {no}
         </button>
       </div>
