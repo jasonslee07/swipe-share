@@ -5,6 +5,7 @@ import { HALLS } from '../../shared/halls.ts'
 import { distance } from '../copy.ts'
 import { disableLocation, enableLocation } from '../geo.ts'
 import { useNearby } from '../hooks.ts'
+import * as ui from '../ui.ts'
 
 /** Optional help picking a hall. The check-in itself is always a tap. */
 function LocationAssist() {
@@ -12,35 +13,39 @@ function LocationAssist() {
 
   if (status === 'off') {
     return (
-      <button type="button" className="link link--quiet small" onClick={enableLocation}>
+      <button type="button" className={ui.linkQuiet} onClick={enableLocation}>
         Use my location to pick
       </button>
     )
   }
-  if (status === 'finding') return <span className="small">Finding you…</span>
+  if (status === 'finding') return <span className={ui.small}>Finding you…</span>
   if (status === 'blocked') {
     return (
-      <span className="small">
+      <span className={ui.small}>
         Location is blocked for this site. You can still pick a hall yourself.
       </span>
     )
   }
   return (
     <>
-      <span className="small">
+      <span className={ui.small}>
         {status === 'found' ? 'Using your location.' : 'Couldn’t find you.'}
       </span>
       {status === 'failed' && (
-        <button type="button" className="link link--quiet small" onClick={enableLocation}>
+        <button type="button" className={ui.linkQuiet} onClick={enableLocation}>
           Try again
         </button>
       )}
-      <button type="button" className="link link--quiet small" onClick={disableLocation}>
+      <button type="button" className={ui.linkQuiet} onClick={disableLocation}>
         Turn off
       </button>
     </>
   )
 }
+
+const hallRow = `${ui.row} cursor-pointer`
+// The chosen hall is the whole row turned inside out.
+const pickedRow = `${hallRow} bg-ink text-surface`
 
 export function HallPicker(props: {
   legend: string
@@ -54,35 +59,42 @@ export function HallPicker(props: {
   const { distances } = useNearby()
 
   return (
-    <fieldset className="picker">
-      <legend className="label">{legend}</legend>
-      <div className="rows">
+    <fieldset className="flex min-w-0 flex-col gap-3">
+      <legend className={ui.label}>{legend}</legend>
+      <div className={ui.rows}>
         {HALLS.map((hall) => {
           const status = halls.find((entry) => entry.id === hall.id)
           const meters = distances?.[hall.id]
+          const picked = value === hall.id
           return (
-            <label key={hall.id} className={value === hall.id ? 'row row--picked' : 'row'}>
+            <label key={hall.id} className={picked ? pickedRow : hallRow}>
               <input
                 type="radio"
                 name="hall"
                 className="sr-only"
-                checked={value === hall.id}
+                checked={picked}
                 onChange={() => onChange(hall.id)}
               />
-              <span className="row__main">
-                <span className="row__title">{hall.name}</span>
+              <span className="min-w-0">
+                <span className={`${ui.rowTitle} ${picked ? 'text-surface' : 'text-ink'}`}>
+                  {hall.name}
+                </span>
                 {meters !== undefined && (
-                  <span className="row__sub">
+                  <span className={ui.rowSub}>
                     {meters <= HERE_METERS ? 'You’re here' : `${distance(meters)} away`}
                   </span>
                 )}
               </span>
-              {status && <span className="row__side">{describe(status)}</span>}
+              {status && (
+                <span className="flex-none text-right text-small tabular-nums">
+                  {describe(status)}
+                </span>
+              )}
             </label>
           )
         })}
       </div>
-      <div className="picker__assist">
+      <div className="flex min-h-11 items-center gap-2">
         <LocationAssist />
       </div>
     </fieldset>

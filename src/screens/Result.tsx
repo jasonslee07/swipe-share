@@ -6,6 +6,7 @@ import { Headline, Screen } from '../components/Screen.tsx'
 import { REQUEST_MINUTES } from '../copy.ts'
 import { useAction } from '../hooks.ts'
 import { checkIn, dismiss, requestSwipe } from '../store.ts'
+import * as ui from '../ui.ts'
 
 type Choice = { label: string; run: () => Promise<unknown> }
 
@@ -84,19 +85,19 @@ export function Result({ state, engagement }: { state: AppState; engagement: Eng
 
   return (
     <Screen tone={tone} title={headline}>
-      <main className="main main--roomy">
+      <main className={ui.mainRoomy}>
         <Headline>{headline}</Headline>
-        <p className="lead">{detail}</p>
+        <p className={ui.lead}>{detail}</p>
 
-        <div className="foot">
+        <div className={ui.foot}>
           {action.error && (
-            <p className="error" role="alert">
+            <p className={ui.error} role="alert">
               {action.error}
             </p>
           )}
           <button
             type="button"
-            className="button"
+            className={ui.button}
             disabled={action.pending}
             onClick={() => action.run(primary.run)}
           >
@@ -105,7 +106,7 @@ export function Result({ state, engagement }: { state: AppState; engagement: Eng
           {secondary && (
             <button
               type="button"
-              className="link"
+              className={ui.link}
               disabled={action.pending}
               onClick={() => action.run(secondary.run)}
             >

@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../hooks.ts'
+import * as ui from '../ui.ts'
 
 export type Tone = 'paper' | 'gold' | 'red' | 'black'
 
-// Keep in step with tokens.css. This colors the browser's own bars.
+// Keep in step with the colors in index.css. This colors the browser's own bars.
 const THEME_COLOR: Record<Tone, string> = {
   paper: '#ffffff',
   gold: '#ffd200',
@@ -12,10 +13,19 @@ const THEME_COLOR: Record<Tone, string> = {
   black: '#000000',
 }
 
+// Each of these sets the colors everything on the screen reads. They're written
+// out in full so Tailwind finds them.
+const SURFACE: Record<Tone, string> = {
+  paper: 'surface-paper',
+  gold: 'surface-gold',
+  red: 'surface-red',
+  black: 'surface-black',
+}
+
 /** A dining card, mid-swipe. Takes its color from the surface it's on. */
 function Mark() {
   return (
-    <svg className="mark" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className="size-6 text-mark" viewBox="0 0 24 24" aria-hidden="true">
       <g transform="rotate(-12 12 12)">
         <rect x="2" y="5.5" width="20" height="13" rx="1.2" fill="currentColor" />
         <rect x="2" y="8.3" width="20" height="3.2" fill="var(--bg)" />
@@ -32,8 +42,12 @@ function Reconnecting() {
     return () => window.clearTimeout(timer)
   }, [])
   if (!shown) return null
+  // The top padding keeps it clear of the notch when the app is running from the Home Screen.
   return (
-    <p className="strip" role="status">
+    <p
+      className="bg-black px-5 pt-[max(0.375rem,env(safe-area-inset-top))] pb-1.5 text-center text-fine font-bold text-white"
+      role="status"
+    >
       Reconnecting…
     </p>
   )
@@ -61,16 +75,19 @@ export function Screen(props: {
   }, [title])
 
   return (
-    <div className={`surface surface--${tone}`}>
+    <div className={`${SURFACE[tone]} flex min-h-dvh flex-col bg-surface text-copy`}>
       {user && !live && <Reconnecting />}
-      <div className="column">
-        <header className="masthead">
-          <a className="wordmark" href="#">
+      <div className="mx-auto flex w-full max-w-[30rem] flex-1 flex-col px-5 pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <header className="flex min-h-14 items-center justify-between gap-4">
+          <a
+            className="inline-flex flex-none items-center gap-2 text-wordmark font-extrabold tracking-[-0.02em] text-ink"
+            href="#"
+          >
             <Mark />
             SwipeShare
           </a>
           {account && user && (
-            <a className="link masthead__account" href="#account">
+            <a className={`${ui.link} min-w-0 truncate`} href="#account">
               {user.name}
             </a>
           )}
@@ -91,7 +108,7 @@ export function Headline({ children }: { children: ReactNode }) {
     ref.current?.focus()
   }, [])
   return (
-    <h1 ref={ref} tabIndex={-1} className="display">
+    <h1 ref={ref} tabIndex={-1} className={ui.display}>
       {children}
     </h1>
   )

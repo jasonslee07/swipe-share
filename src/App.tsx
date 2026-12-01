@@ -7,6 +7,7 @@ import { NameStep } from './screens/NameStep.tsx'
 import { Result } from './screens/Result.tsx'
 import { SignIn } from './screens/SignIn.tsx'
 import { Waiting } from './screens/Waiting.tsx'
+import * as ui from './ui.ts'
 
 export default function App() {
   const { ready, unreachable, user, state } = useStore()
@@ -17,8 +18,8 @@ export default function App() {
     return (
       <Screen>
         {unreachable && (
-          <main className="main main--roomy">
-            <p className="lead" role="status">
+          <main className={ui.mainRoomy}>
+            <p className={ui.lead} role="status">
               Can’t reach SwipeShare. Trying again…
             </p>
           </main>
