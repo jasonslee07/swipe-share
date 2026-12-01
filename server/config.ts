@@ -26,6 +26,18 @@ export type Config = {
   trustProxy: boolean
 }
 
+const REPOSITORY = 'https://github.com/jasonslee07/swipe-share'
+
+/**
+ * Push services want a way to reach whoever runs the server, and only accept
+ * a mailto: address or a public https: URL for it.
+ */
+function contactFor(appUrl: string | null): string {
+  if (!appUrl) return REPOSITORY
+  const url = new URL(appUrl)
+  return url.protocol === 'https:' && url.hostname !== 'localhost' ? appUrl : REPOSITORY
+}
+
 export function loadConfig(
   env: NodeJS.ProcessEnv,
   defaults: { port: number; host: string | undefined },
@@ -42,7 +54,7 @@ export function loadConfig(
     appUrl,
     smtpUrl: env.SMTP_URL || null,
     mailFrom: env.MAIL_FROM || 'SwipeShare <no-reply@localhost>',
-    vapidSubject: env.VAPID_SUBJECT || appUrl || 'https://github.com/jasonslee07/swipe-share',
+    vapidSubject: env.VAPID_SUBJECT || contactFor(appUrl),
     trustProxy: env.TRUST_PROXY === '1',
   }
 }

@@ -45,7 +45,10 @@ export function parsePushTarget(input: Record<string, unknown>): PushTarget | nu
   return { endpoint: input.endpoint, p256dh, auth }
 }
 
-export function createPush(db: Db, subject: string): Push {
+/** Hands one encrypted message to a push service. web-push's sendNotification, or a stand-in. */
+export type Deliver = typeof sendNotification
+
+export function createPush(db: Db, subject: string, deliver: Deliver = sendNotification): Push {
   let publicKey = getMeta(db, 'vapid_public')
   let privateKey = getMeta(db, 'vapid_private')
   if (!publicKey || !privateKey) {
@@ -92,7 +95,7 @@ export function createPush(db: Db, subject: string): Push {
       await Promise.all(
         targets.map(async (target) => {
           try {
-            await sendNotification(
+            await deliver(
               { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } },
               payload,
               { vapidDetails, TTL: Math.ceil(notice.ttl / 1000), urgency: 'high' },
