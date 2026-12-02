@@ -34,19 +34,22 @@ export function Matched({ engagement }: { engagement: Engagement }) {
         </Headline>
 
         {/* Something unread from the other person comes before everything else:
-            the solid band, turned inside out, that says what's true right now. */}
+            the solid band, turned inside out, that says what's true right now.
+            The whole band opens the conversation. */}
         {newest && (
           <div role="status">
-            <a className="-mx-5 block bg-ink px-5 pt-4 pb-4.5 text-surface" href="#chat">
-              <span className="block text-small font-bold">
-                {unread.length === 1
-                  ? `New message from ${partner}`
-                  : `${unread.length} new messages from ${partner}`}
+            <a className="-mx-5 block bg-ink px-5 pt-3 pb-3.5 text-surface" href="#chat">
+              <span className="flex items-baseline justify-between gap-4 font-bold">
+                <span className="min-w-0 truncate text-small">
+                  {unread.length === 1
+                    ? `New message from ${partner}`
+                    : `${unread.length} new messages from ${partner}`}
+                </span>
+                <span className="flex-none underline decoration-2 underline-offset-[0.2em]">
+                  Reply
+                </span>
               </span>
               <span className="line-clamp-3 text-fact/[1.3] wrap-anywhere">{newest.text}</span>
-              <span className="mt-1.5 block font-bold underline decoration-2 underline-offset-[0.2em]">
-                Reply
-              </span>
             </a>
           </div>
         )}
@@ -76,9 +79,12 @@ export function Matched({ engagement }: { engagement: Engagement }) {
 
         <NoteField engagement={engagement} label={`How can ${partner} spot you?`} />
 
-        <button type="button" className={ui.buttonOutline} onClick={openChat}>
-          Message {partner}
-        </button>
+        {/* With something unread, the band at the top is the way in. */}
+        {!newest && (
+          <button type="button" className={ui.buttonOutline} onClick={openChat}>
+            Message {partner}
+          </button>
+        )}
 
         <div className={ui.foot}>
           {action.error && (
