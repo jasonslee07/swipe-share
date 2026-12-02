@@ -262,7 +262,7 @@ export function Chat({ engagement }: { engagement: Engagement }) {
         {/* The conversation sits at the bottom, next to the field, where a thumb and the keyboard are. */}
         <div className="mt-auto pt-8">
           <p className={`${ui.small} pb-4`}>
-            Only {partner} sees these messages. They’re deleted when the swipe is over.
+            These go to {partner} and nobody else. They’re deleted when the swipe is over.
           </p>
           <div role="log" aria-label={`Messages with ${partner}`}>
             <ol className="-mx-5">
