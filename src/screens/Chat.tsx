@@ -108,17 +108,36 @@ function Composer({ partner, onSend }: { partner: string; onSend: (text: string)
     setDraft('')
   }
 
+  // Enter sends: a message is one line, so there's no second line to start.
   function onKeyDown(event: KeyboardEvent) {
-    // Enter sends. A message is one line, so there's no second line to start.
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
     event.preventDefault()
     submit()
   }
 
+  // A phone's keyboard doesn't always say which key was pressed, so the new
+  // line itself is caught too, whichever way it comes. Pasting several lines
+  // isn't typing one, and is left alone.
+  useEffect(() => {
+    const box = field.current
+    if (!box) return
+    function onBeforeInput(event: InputEvent) {
+      const newLine =
+        event.inputType === 'insertLineBreak' ||
+        event.inputType === 'insertParagraph' ||
+        (event.inputType === 'insertText' && event.data === '\n')
+      if (!newLine) return
+      event.preventDefault()
+      submit()
+    }
+    box.addEventListener('beforeinput', onBeforeInput)
+    return () => box.removeEventListener('beforeinput', onBeforeInput)
+  })
+
   return (
     <>
       {/* Out of the way while typing: a phone's keyboard leaves little room. */}
-      {!typing && !draft && (
+      {!typing && !draft.trim() && (
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="Quick replies">
           {QUICK_REPLIES.map((reply) => (
             <button
@@ -142,7 +161,8 @@ function Composer({ partner, onSend }: { partner: string; onSend: (text: string)
           aria-label={`Message ${partner}`}
           enterKeyHint="send"
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          // Nothing but spaces, or a new line that slipped through, is an empty field.
+          onChange={(event) => setDraft(event.target.value.trim() ? event.target.value : '')}
           onKeyDown={onKeyDown}
           onFocus={() => setTyping(true)}
           onBlur={() => setTyping(false)}
