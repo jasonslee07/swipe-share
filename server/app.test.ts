@@ -567,6 +567,8 @@ test('everything past sign-in needs a session', async (t) => {
     ['POST', '/api/requests', { hallId: 'south' }],
     ['PUT', '/api/checkin', { hallId: 'south' }],
     ['POST', '/api/requests/abc/accept'],
+    ['POST', '/api/requests/abc/messages', { key: 'message-one', text: 'Hello' }],
+    ['PUT', '/api/requests/abc/read', { upTo: 1 }],
     ['PATCH', '/api/me', { name: 'Mallory' }],
   ]
   for (const [method, path, body] of calls) {
@@ -709,6 +711,139 @@ test('the requester’s stream hears when a donor accepts', async (t) => {
     (state) => state.engagement?.status === 'matched',
   )
   assert.equal(matched.engagement?.partner?.name, 'Ben')
+})
+
+test('a message reaches the other person’s open app and their phone', async (t) => {
+  const api = await start(t)
+  const ada = await api.signIn('ada@umd.edu', 'Ada')
+  const ben = await api.signIn('ben@umd.edu', 'Ben')
+  await ben.call('PUT', '/api/checkin', { hallId: 'south' })
+  const asked = await ada.call<{ state: AppState }>('POST', '/api/requests', { hallId: 'south' })
+  const id = asked.body.state.engagement!.id
+  const accepted = await ben.call<{ state: AppState }>('POST', `/api/requests/${id}/accept`)
+  const stream = await api.listen(ben.cookie)
+
+  const sent = await ada.call<{ state: AppState }>('POST', `/api/requests/${id}/messages`, {
+    key: 'message-one',
+    text: 'I’m by the doors',
+  })
+
+  // The sender gets their own copy back, under the key their app gave it.
+  assert.equal(sent.status, 200)
+  assert.deepEqual(
+    sent.body.state.engagement?.messages.map((m) => [m.mine, m.key, m.text]),
+    [[true, 'message-one', 'I’m by the doors']],
+  )
+  const heard = await stream.until<AppState>(
+    'state',
+    (state) => state.engagement?.messages.length === 1,
+  )
+  assert.deepEqual(
+    heard.engagement?.messages.map((m) => [m.mine, m.text]),
+    [[false, 'I’m by the doors']],
+  )
+  const notice = api.pushed.at(-1)
+  assert.deepEqual(
+    [notice?.userId, notice?.title, notice?.body, notice?.tag, notice?.view],
+    [accepted.body.state.me.id, 'Message from Ada', 'I’m by the doors', id, 'chat'],
+  )
+})
+
+test('the sender’s open app hears when their message has been read', async (t) => {
+  const api = await start(t)
+  const ada = await api.signIn('ada@umd.edu', 'Ada')
+  const ben = await api.signIn('ben@umd.edu', 'Ben')
+  await ben.call('PUT', '/api/checkin', { hallId: 'south' })
+  const asked = await ada.call<{ state: AppState }>('POST', '/api/requests', { hallId: 'south' })
+  const id = asked.body.state.engagement!.id
+  await ben.call('POST', `/api/requests/${id}/accept`)
+  const sent = await ada.call<{ state: AppState }>('POST', `/api/requests/${id}/messages`, {
+    key: 'message-one',
+    text: 'On my way',
+  })
+  const message = sent.body.state.engagement!.messages[0]
+  assert.equal(sent.body.state.engagement?.partnerRead, 0)
+  const stream = await api.listen(ada.cookie)
+  const pushes = api.pushed.length
+
+  const read = await ben.call<{ state: AppState }>('PUT', `/api/requests/${id}/read`, {
+    upTo: message.id,
+  })
+
+  assert.equal(read.status, 200)
+  assert.equal(read.body.state.engagement?.read, message.id)
+  const told = await stream.until<AppState>(
+    'state',
+    (state) => state.engagement?.partnerRead === message.id,
+  )
+  assert.equal(told.engagement?.messages.length, 1)
+  // Reading is quiet: nobody's phone buzzes over it.
+  assert.equal(api.pushed.length, pushes)
+})
+
+test('messages can only be sent so fast', async (t) => {
+  const api = await start(t)
+  const ada = await api.signIn('ada@umd.edu', 'Ada')
+  const ben = await api.signIn('ben@umd.edu', 'Ben')
+  await ben.call('PUT', '/api/checkin', { hallId: 'south' })
+  const asked = await ada.call<{ state: AppState }>('POST', '/api/requests', { hallId: 'south' })
+  const id = asked.body.state.engagement!.id
+  await ben.call('POST', `/api/requests/${id}/accept`)
+  const say = (n: number) =>
+    ada.call<{ state: AppState }>('POST', `/api/requests/${id}/messages`, {
+      key: `message-${n}`,
+      text: `Message ${n}`,
+    })
+
+  const statuses: number[] = []
+  for (let n = 1; n <= 20; n++) statuses.push((await say(n)).status)
+  const tooFast = await say(21)
+
+  assert.deepEqual(statuses, Array<number>(20).fill(200))
+  assert.equal(tooFast.status, 429)
+  assert.equal(tooFast.body.error, 'too_many_messages')
+  // The other person isn't held back by it, and a minute later neither is the sender.
+  const reply = await ben.call('POST', `/api/requests/${id}/messages`, {
+    key: 'a-reply-key',
+    text: 'Slow down',
+  })
+  assert.equal(reply.status, 200)
+  api.wait(60_000)
+  const later = await say(22)
+  assert.equal(later.status, 200)
+  assert.equal(later.body.state.engagement?.messages.length, 22)
+})
+
+test('messages that can’t be sent are refused, each for its own reason', async (t) => {
+  const api = await start(t)
+  const ada = await api.signIn('ada@umd.edu', 'Ada')
+  const ben = await api.signIn('ben@umd.edu', 'Ben')
+  const cy = await api.signIn('cy@umd.edu', 'Cy')
+  await ben.call('PUT', '/api/checkin', { hallId: 'south' })
+  const asked = await ada.call<{ state: AppState }>('POST', '/api/requests', { hallId: 'south' })
+  const id = asked.body.state.engagement!.id
+  const message = { key: 'message-one', text: 'Hello' }
+
+  // Nobody has accepted yet.
+  const early = await ada.call('POST', `/api/requests/${id}/messages`, message)
+  assert.deepEqual([early.status, early.body.error], [409, 'gone'])
+
+  await ben.call('POST', `/api/requests/${id}/accept`)
+  const stranger = await cy.call('POST', `/api/requests/${id}/messages`, message)
+  assert.deepEqual([stranger.status, stranger.body.error], [404, 'not_found'])
+  const peeking = await cy.call('PUT', `/api/requests/${id}/read`, { upTo: 1 })
+  assert.deepEqual([peeking.status, peeking.body.error], [404, 'not_found'])
+  const empty = await ada.call('POST', `/api/requests/${id}/messages`, { ...message, text: '  ' })
+  assert.deepEqual([empty.status, empty.body.error], [400, 'bad_request'])
+  const unnamed = await ada.call('POST', `/api/requests/${id}/messages`, { text: 'Hello' })
+  assert.deepEqual([unnamed.status, unnamed.body.error], [400, 'bad_request'])
+  const nowhere = await ada.call('PUT', `/api/requests/${id}/read`, { upTo: 'all' })
+  assert.deepEqual([nowhere.status, nowhere.body.error], [400, 'bad_request'])
+
+  // None of that said anything to anyone.
+  const state = await ben.call<AppState>('GET', '/api/state')
+  assert.deepEqual(state.body.engagement?.messages, [])
+  assert.equal(api.pushed.at(-1)?.title, 'Ben is swiping you in')
 })
 
 test('time running out reaches open streams too', async (t) => {

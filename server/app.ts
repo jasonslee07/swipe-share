@@ -370,6 +370,25 @@ export function createApp(deps: {
       },
     },
     {
+      method: 'POST',
+      path: /^\/api\/requests\/([\w-]+)\/messages$/,
+      run: async ({ req, params: [id] }, user) => {
+        const body = await readJson(req)
+        if (!limiter.allow(`message:${user.id}`, 20, MINUTE)) {
+          throw new HttpError(429, 'too_many_messages')
+        }
+        return change(user, () => matching.say(user.id, id, body.key, body.text))
+      },
+    },
+    {
+      method: 'PUT',
+      path: /^\/api\/requests\/([\w-]+)\/read$/,
+      run: async ({ req, params: [id] }, user) => {
+        const body = await readJson(req)
+        return change(user, () => matching.markRead(user.id, id, body.upTo))
+      },
+    },
+    {
       method: 'PUT',
       path: /^\/api\/push$/,
       run: async ({ req }, user) => {
