@@ -233,12 +233,13 @@ export function Chat({ engagement }: { engagement: Engagement }) {
     counted.current = count
   }, [count])
 
-  // Having the conversation open and in front of you is what reading it means.
+  // Read means it was on screen: the app in front, and the conversation not
+  // scrolled back to something older while a new message waits below.
   const newest = engagement.messages.findLast((message) => !message.mine)?.id ?? 0
   useEffect(() => {
     if (newest <= engagement.read) return
     function mark() {
-      if (document.visibilityState !== 'visible') return
+      if (document.visibilityState !== 'visible' || !pinned.current) return
       // If this doesn't get through, the next message or the connection coming back tries again.
       markRead(engagement.id, newest).catch(() => {})
       // The notification about it has nothing left to say.
@@ -247,7 +248,7 @@ export function Chat({ engagement }: { engagement: Engagement }) {
     mark()
     document.addEventListener('visibilitychange', mark)
     return () => document.removeEventListener('visibilitychange', mark)
-  }, [engagement.id, engagement.read, newest, live])
+  }, [engagement.id, engagement.read, newest, live, below])
 
   function send(text: string) {
     // Sending from further up the conversation comes back down to it.
