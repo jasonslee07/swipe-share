@@ -299,7 +299,7 @@ export function Chat({ engagement }: { engagement: Engagement }) {
                       {clock(turn.at)}
                     </time>
                   </p>
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-2">
                     {turn.lines.map((line) => (
                       <div key={nameOf(line)}>
                         <p className="text-fact/[1.3] wrap-anywhere">{line.text}</p>
