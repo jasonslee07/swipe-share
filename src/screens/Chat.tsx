@@ -271,8 +271,7 @@ export function Chat({ engagement }: { engagement: Engagement }) {
               tabIndex={-1}
               className="min-w-0 truncate text-wordmark font-extrabold tracking-[-0.02em] text-ink focus:outline-none"
             >
-              <span className="sr-only">Messages with </span>
-              {partner}
+              Messages with {partner}
             </h1>
           </div>
         </div>
