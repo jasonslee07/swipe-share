@@ -157,7 +157,8 @@ function Composer({ partner, onSend }: { partner: string; onSend: (text: string)
           className={`${ui.input} max-h-[8.25rem] min-h-14 min-w-0 flex-1 resize-none py-[0.8125rem]`}
           rows={1}
           maxLength={MESSAGE_MAX}
-          placeholder={`Message ${partner}`}
+          // An example, like the other fields have. A name here can be too long for one line.
+          placeholder="I’m by the side door"
           aria-label={`Message ${partner}`}
           enterKeyHint="send"
           value={draft}
