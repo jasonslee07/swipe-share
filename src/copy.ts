@@ -15,6 +15,7 @@ const MESSAGES: Record<string, string> = {
   taken: 'Someone else got to that one first.',
   gone: 'That request isn’t open anymore.',
   not_here: 'Check in at that hall first.',
+  too_many_messages: 'That’s a lot of messages. Wait a minute, then try again.',
   rate_limited: 'Too many tries. Wait a bit, then try again.',
 }
 
@@ -25,6 +26,14 @@ export function explain(error: unknown): string {
   }
   const code = error instanceof ApiError ? error.code : ''
   return MESSAGES[code] ?? 'Something went wrong. Try again.'
+}
+
+/** Why a message didn’t go, kept short: it sits under the message, next to the way to try again. */
+export function explainUnsent(error: unknown): string {
+  const code = error instanceof ApiError ? error.code : ''
+  if (code === 'offline') return 'Not sent. Check your connection.'
+  if (code === 'too_many_messages') return 'Not sent. That’s a lot of messages. Wait a minute.'
+  return 'Not sent.'
 }
 
 /** Why coming back from Google didn’t end in being signed in. */
