@@ -23,6 +23,12 @@ name. Either one can add a short note ("red backpack") so they're easy to spot.
 After the swipe, both tap done. If only one does, it's marked done five minutes
 later.
 
+**Messaging.** Once they're matched, the two can message each other in the app,
+so nobody has to hand out a phone number to say "I'm at the side door". The
+things people say most ("I'm here", "On my way") take one tap. Each side can see
+whether the other has read a message. The conversation is deleted when the match
+ends, whichever way it ends.
+
 **Location is optional.** If you turn it on, the app uses it to pick the closest
 hall for you. That happens on your phone; your location is never sent to the
 server. What the server knows is the hall you tapped.
@@ -84,9 +90,9 @@ A few places worth knowing:
   The meeting spots are generic right now ("Front entrance, before the
   registers"). Edit them to say something a student would recognize.
 - `shared/rules.ts` has every timing: how long a request stays open, how long a
-  check-in lasts, and so on.
-- `server/matching.ts` is the whole matching model, with `matching.test.ts`
-  beside it. It doesn't know about HTTP.
+  check-in lasts, and so on. The longest a message can be is there too.
+- `server/matching.ts` is the whole matching model, messages included, with
+  `matching.test.ts` beside it. It doesn't know about HTTP.
 - `server/app.ts` is the API. Each change is pushed to the people it affects over
   a server-sent event stream, and by web push to phones that have notifications
   on.
@@ -223,6 +229,9 @@ updates it from whatever is in this folder.
   hall" means "opened the app near a hall". The check-in is what counts.
 - There's no reporting or blocking yet, no dining hall hours, and no count of how
   many guest passes someone has left.
+- Messages are plain text, 240 characters at most, and a conversation shows its
+  newest 50. Nobody looks them over, and with no reporting yet there's no way to
+  flag one. They sit in the database as written until the match ends.
 
 ## Tech
 
