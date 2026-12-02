@@ -7,6 +7,7 @@ import { clock } from '../copy.ts'
 import { useOutbox, useStore } from '../hooks.ts'
 import type { Outgoing } from '../outbox.ts'
 import { retry, say } from '../outbox.ts'
+import { clearNotifications } from '../push.ts'
 import { markRead } from '../store.ts'
 import * as ui from '../ui.ts'
 
@@ -220,6 +221,8 @@ export function Chat({ engagement }: { engagement: Engagement }) {
       if (document.visibilityState !== 'visible') return
       // If this doesn't get through, the next message or the connection coming back tries again.
       markRead(engagement.id, newest).catch(() => {})
+      // The notification about it has nothing left to say.
+      void clearNotifications(engagement.id)
     }
     mark()
     document.addEventListener('visibilitychange', mark)

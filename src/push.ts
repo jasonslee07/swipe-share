@@ -37,6 +37,21 @@ export function registerWorker() {
     console.warn('Service worker registration failed:', error)
     set('unsupported')
   })
+  // A tapped notification can ask for a view. The one about a message asks for the conversation.
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data?.view === 'chat') window.location.hash = 'chat'
+  })
+}
+
+/** Takes down the notifications about a request that are still up, once the app has shown what they say. */
+export async function clearNotifications(tag: string) {
+  if (!supported) return
+  try {
+    const registration = await navigator.serviceWorker.ready
+    for (const notification of await registration.getNotifications({ tag })) notification.close()
+  } catch {
+    // Not every browser lets a page go through its own notifications. They go when they're tapped.
+  }
 }
 
 function keyBytes(key: string): Uint8Array<ArrayBuffer> {

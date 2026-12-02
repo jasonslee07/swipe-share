@@ -163,6 +163,33 @@ test('a notice goes to every device the person has, and nobody else’s', async 
   assert.equal(options?.urgency, 'high')
 })
 
+test('a notice about a message says to open the conversation', async () => {
+  const db = openDb(':memory:')
+  const sent: Parameters<Deliver>[] = []
+  const push = createPush(db, SUBJECT, async (...args) => {
+    sent.push(args)
+    return delivered
+  })
+  const ada = addUser(db, 'ada')
+  push.subscribe(ada.id, { endpoint: 'https://fcm.googleapis.com/fcm/send/ada-phone', ...keys }, 1)
+
+  await push.send({
+    userId: ada.id,
+    title: 'Message from Ben',
+    body: 'On my way',
+    tag: 'request-1',
+    ttl: 60_000,
+    view: 'chat',
+  })
+
+  assert.deepEqual(JSON.parse(String(sent[0][1])), {
+    title: 'Message from Ben',
+    body: 'On my way',
+    tag: 'request-1',
+    view: 'chat',
+  })
+})
+
 test('a subscription the browser dropped is forgotten; a passing failure is not', async (t) => {
   const warn = t.mock.method(console, 'warn', () => {})
   const db = openDb(':memory:')
