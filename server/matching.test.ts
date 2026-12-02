@@ -5,9 +5,11 @@ import {
   CHECKIN_TTL,
   DONE_GRACE,
   MATCH_TTL,
+  MESSAGE_MAX,
   NOTE_MAX,
   REQUEST_TTL,
   RESULT_TTL,
+  THREAD_MAX,
 } from '../shared/rules.ts'
 import { findOrCreateUser, renameUser } from './auth.ts'
 import { openDb } from './db.ts'
@@ -15,6 +17,7 @@ import { createMatching, MatchError } from './matching.ts'
 
 function setup() {
   let t = 1_800_000_000_000
+  let sent = 0
   const db = openDb(':memory:')
   const matching = createMatching(db, () => t)
 
@@ -47,6 +50,20 @@ function setup() {
       const hall = matching.halls().find((h) => h.id === id)
       assert.ok(hall)
       return hall
+    },
+    /** Sends a message the way the app does: under a key nothing else has used. */
+    say(userId: string, requestId: string, text: string) {
+      sent += 1
+      return matching.say(userId, requestId, `message-${sent}`, text)
+    },
+    /** What the user sees of the conversation: who said what, in order. */
+    thread(userId: string): string[] {
+      const messages = matching.stateFor(userId)?.engagement?.messages ?? []
+      return messages.map((message) => `${message.mine ? 'me' : 'them'}: ${message.text}`)
+    },
+    /** How many messages the database is holding on to. */
+    kept(): number {
+      return (db.prepare('SELECT COUNT(*) AS n FROM messages').get() as { n: number }).n
     },
   }
 }
@@ -544,6 +561,222 @@ test('a donor’s note does not carry over to the next donor', () => {
   matching.accept(second, id)
 
   assert.equal(state(asker).engagement?.partner?.note, '')
+})
+
+test('a matched pair can message each other, and the other person is told', () => {
+  const { matching, user, say, thread, requestOf } = setup()
+  const asker = user('Ada')
+  const donor = user('Ben')
+  matching.checkIn(donor, 'south')
+  matching.createRequest(asker, 'south')
+  const id = requestOf(asker)
+  matching.accept(donor, id)
+
+  const outcome = say(asker, id, 'I’m by the bike rack')
+  say(donor, id, 'Coming out now')
+
+  assert.deepEqual(outcome.affected.sort(), [asker, donor].sort())
+  assert.deepEqual(outcome.notices, [
+    {
+      userId: donor,
+      title: 'Message from Ada',
+      body: 'I’m by the bike rack',
+      tag: id,
+      ttl: MATCH_TTL,
+      view: 'chat',
+    },
+  ])
+  assert.deepEqual(thread(asker), ['me: I’m by the bike rack', 'them: Coming out now'])
+  assert.deepEqual(thread(donor), ['them: I’m by the bike rack', 'me: Coming out now'])
+})
+
+test('a message is tidied up and cut to size', () => {
+  const { matching, user, state, say, requestOf } = setup()
+  const asker = user('Ada')
+  const donor = user('Ben')
+  matching.checkIn(donor, 'south')
+  matching.createRequest(asker, 'south')
+  const id = requestOf(asker)
+  matching.accept(donor, id)
+
+  say(asker, id, '  by the\n  doors\t ')
+  say(asker, id, 'x'.repeat(MESSAGE_MAX + 20))
+  // The second emoji is past the limit. It's left off whole, not cut in half.
+  say(asker, id, `${'x'.repeat(MESSAGE_MAX - 1)}😀😀`)
+
+  const [spaced, long, emoji] = state(donor).engagement!.messages
+  assert.equal(spaced.text, 'by the doors')
+  assert.equal(long.text, 'x'.repeat(MESSAGE_MAX))
+  assert.equal(emoji.text, `${'x'.repeat(MESSAGE_MAX - 1)}😀`)
+  fails('bad_request', () => say(asker, id, ' \n '))
+  fails('bad_request', () => matching.say(asker, id, 'a-fine-key', 42))
+})
+
+test('a message sent twice only arrives once', () => {
+  const { matching, user, thread, requestOf } = setup()
+  const asker = user('Ada')
+  const donor = user('Ben')
+  matching.checkIn(donor, 'south')
+  matching.createRequest(asker, 'south')
+  const id = requestOf(asker)
+  matching.accept(donor, id)
+
+  matching.say(asker, id, 'the-same-key', 'On my way')
+  const again = matching.say(asker, id, 'the-same-key', 'On my way')
+
+  assert.deepEqual(again.notices, [])
+  assert.deepEqual(thread(donor), ['them: On my way'])
+  // The key is the sender's. The other person using the same one is saying something else.
+  matching.say(donor, id, 'the-same-key', 'Me too')
+  assert.deepEqual(thread(donor), ['them: On my way', 'me: Me too'])
+
+  for (const key of ['short', 'has spaces in it', 'x'.repeat(41), 42, undefined]) {
+    fails('bad_request', () => matching.say(asker, id, key, 'Hi'))
+  }
+})
+
+test('only the two in a match can message, and only while it lasts', () => {
+  const { matching, user, say, requestOf } = setup()
+  const asker = user('Ada')
+  const donor = user('Ben')
+  const stranger = user('Cy')
+  matching.checkIn(donor, 'south')
+  matching.createRequest(asker, 'south')
+  const id = requestOf(asker)
+
+  // Nobody has accepted yet, so there's nobody to talk to.
+  fails('gone', () => say(asker, id, 'Anyone?'))
+
+  matching.accept(donor, id)
+  fails('not_found', () => say(stranger, id, 'Hi'))
+  fails('not_found', () => matching.markRead(stranger, id, 1))
+  fails('not_found', () => say(asker, 'missing', 'Hi'))
+
+  matching.done(asker, id)
+  matching.done(donor, id)
+  fails('gone', () => say(donor, id, 'Enjoy'))
+})
+
+test('each side can tell what the other has read', () => {
+  const { matching, user, state, say, requestOf } = setup()
+  const asker = user('Ada')
+  const donor = user('Ben')
+  matching.checkIn(donor, 'south')
+  matching.createRequest(asker, 'south')
+  const id = requestOf(asker)
+  matching.accept(donor, id)
+  say(asker, id, 'I’m here')
+  say(asker, id, 'Red backpack')
+  say(donor, id, 'Two minutes')
+  const [first, second, reply] = state(donor).engagement!.messages
+  assert.equal(state(donor).engagement?.read, 0)
+  assert.equal(state(asker).engagement?.partnerRead, 0)
+
+  const outcome = matching.markRead(donor, id, first.id)
+
+  assert.deepEqual(outcome.affected.sort(), [asker, donor].sort())
+  assert.deepEqual(outcome.notices, [])
+  assert.equal(state(donor).engagement?.read, first.id)
+  assert.equal(state(asker).engagement?.partnerRead, first.id)
+  // Each side keeps its own place.
+  assert.equal(state(asker).engagement?.read, 0)
+
+  // It never moves past what the other person has sent, or backwards.
+  matching.markRead(donor, id, reply.id + 100)
+  assert.equal(state(donor).engagement?.read, second.id)
+  matching.markRead(donor, id, first.id)
+  assert.equal(state(donor).engagement?.read, second.id)
+  // Saying so a second time is news to nobody.
+  assert.deepEqual(matching.markRead(donor, id, second.id).affected, [donor])
+
+  for (const upTo of [-1, 1.5, '3', null]) {
+    fails('bad_request', () => matching.markRead(donor, id, upTo))
+  }
+})
+
+test('what was said is deleted when the match ends, however it ends', () => {
+  function conversation() {
+    const world = setup()
+    const asker = world.user('Ada')
+    const donor = world.user('Ben')
+    world.matching.checkIn(donor, 'south')
+    world.matching.createRequest(asker, 'south')
+    const id = world.requestOf(asker)
+    world.matching.accept(donor, id)
+    world.say(asker, id, 'I’m here')
+    world.say(donor, id, 'Coming')
+    assert.equal(world.kept(), 2)
+    return { ...world, asker, donor, id }
+  }
+  const endings: Record<string, (c: ReturnType<typeof conversation>) => void> = {
+    completed: (c) => {
+      c.matching.done(c.asker, c.id)
+      c.matching.done(c.donor, c.id)
+    },
+    cancelled: (c) => {
+      c.matching.cancel(c.asker, c.id)
+    },
+    expired: (c) => {
+      c.wait(MATCH_TTL)
+      c.matching.sweep()
+    },
+  }
+
+  for (const [status, end] of Object.entries(endings)) {
+    const c = conversation()
+
+    end(c)
+
+    const engagement = c.state(c.donor).engagement
+    assert.equal(engagement?.status, status)
+    assert.deepEqual(engagement?.messages, [], status)
+    assert.equal(c.kept(), 0, status)
+    // The match is over, so the message can't be sent after all.
+    fails('gone', () => c.say(c.asker, c.id, 'Thanks'))
+  }
+})
+
+test('a donor who backs out takes the conversation with them', () => {
+  const { matching, user, state, say, thread, kept, requestOf } = setup()
+  const asker = user('Ada')
+  const first = user('Ben')
+  const second = user('Cy')
+  matching.checkIn(first, 'south')
+  matching.checkIn(second, 'south')
+  matching.createRequest(asker, 'south')
+  const id = requestOf(asker)
+  matching.accept(first, id)
+  say(asker, id, 'I’m by the doors')
+  say(first, id, 'Something came up, sorry')
+  matching.markRead(asker, id, state(asker).engagement!.messages[1].id)
+
+  matching.release(first, id)
+
+  assert.equal(kept(), 0)
+  matching.accept(second, id)
+  assert.deepEqual(thread(second), [])
+  assert.deepEqual(thread(asker), [])
+  assert.equal(state(asker).engagement?.read, 0)
+
+  say(second, id, 'On my way')
+  assert.deepEqual(thread(asker), ['them: On my way'])
+})
+
+test('a long conversation shows its newest messages', () => {
+  const { matching, user, state, say, requestOf } = setup()
+  const asker = user('Ada')
+  const donor = user('Ben')
+  matching.checkIn(donor, 'south')
+  matching.createRequest(asker, 'south')
+  const id = requestOf(asker)
+  matching.accept(donor, id)
+
+  for (let n = 1; n <= THREAD_MAX + 5; n++) say(asker, id, `Message ${n}`)
+
+  const messages = state(donor).engagement!.messages
+  assert.equal(messages.length, THREAD_MAX)
+  assert.equal(messages[0].text, 'Message 6')
+  assert.equal(messages.at(-1)?.text, `Message ${THREAD_MAX + 5}`)
 })
 
 test('unknown halls and requests are refused', () => {

@@ -12,6 +12,10 @@ const fact = 'border-t border-ink pt-3 pb-3.5 last:border-b'
 const factName = 'text-small font-bold'
 const factValue = 'text-fact/[1.3] wrap-anywhere'
 
+function openChat() {
+  window.location.hash = 'chat'
+}
+
 /** Both people see this once a donor accepts. Red means "go". */
 export function Matched({ engagement }: { engagement: Engagement }) {
   const action = useAction()
@@ -19,6 +23,8 @@ export function Matched({ engagement }: { engagement: Engagement }) {
   const asking = engagement.role === 'requester'
   const partner = engagement.partner?.name || 'Someone'
   const theirNote = engagement.partner?.note
+  const unread = engagement.messages.filter((m) => !m.mine && m.id > engagement.read)
+  const newest = unread.at(-1)
 
   return (
     <Screen tone="red" title={`Meet ${partner}`}>
@@ -26,6 +32,27 @@ export function Matched({ engagement }: { engagement: Engagement }) {
         <Headline>
           {asking ? `${partner} is swiping you in` : `You’re swiping ${partner} in`}
         </Headline>
+
+        {/* Something unread from the other person comes before everything else:
+            the solid band, turned inside out, that says what's true right now.
+            The whole band opens the conversation. */}
+        {newest && (
+          <div role="status">
+            <a className="-mx-5 block bg-ink px-5 pt-3 pb-3.5 text-surface" href="#chat">
+              <span className="flex items-baseline justify-between gap-4 font-bold">
+                <span className="min-w-0 truncate text-small">
+                  {unread.length === 1
+                    ? `New message from ${partner}`
+                    : `${unread.length} new messages from ${partner}`}
+                </span>
+                <span className="flex-none underline decoration-2 underline-offset-[0.2em]">
+                  Reply
+                </span>
+              </span>
+              <span className="line-clamp-3 text-fact/[1.3] wrap-anywhere">{newest.text}</span>
+            </a>
+          </div>
+        )}
 
         <dl className="flex flex-col">
           <div className={fact}>
@@ -51,6 +78,13 @@ export function Matched({ engagement }: { engagement: Engagement }) {
         </dl>
 
         <NoteField engagement={engagement} label={`How can ${partner} spot you?`} />
+
+        {/* With something unread, the band at the top is the way in. */}
+        {!newest && (
+          <button type="button" className={ui.buttonOutline} onClick={openChat}>
+            Message {partner}
+          </button>
+        )}
 
         <div className={ui.foot}>
           {action.error && (

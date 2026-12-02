@@ -35,7 +35,7 @@ function Mark() {
 }
 
 /** Shown only once the connection has been down long enough to matter. */
-function Reconnecting() {
+function ReconnectingBar() {
   const [shown, setShown] = useState(false)
   useEffect(() => {
     const timer = window.setTimeout(() => setShown(true), 2500)
@@ -53,17 +53,23 @@ function Reconnecting() {
   )
 }
 
-/** One full screen in one color, with the wordmark on top. */
-export function Screen(props: {
+/** Goes at the top of a screen. Nothing is there unless someone is signed in and cut off. */
+export function Reconnecting() {
+  const { user, live } = useStore()
+  return user && !live ? <ReconnectingBar /> : null
+}
+
+/**
+ * One full screen in one color. It colors the browser's own bars to match and
+ * names the tab. What goes on it, and where, is up to whatever is inside.
+ */
+export function Surface(props: {
   tone?: Tone
   /** For the browser tab. */
   title?: string
-  /** Show the link to the account view. */
-  account?: boolean
   children: ReactNode
 }) {
-  const { tone = 'paper', title, account, children } = props
-  const { user, live } = useStore()
+  const { tone = 'paper', title, children } = props
 
   useEffect(() => {
     document.documentElement.dataset.tone = tone
@@ -76,8 +82,29 @@ export function Screen(props: {
 
   return (
     <div className={`${SURFACE[tone]} flex min-h-dvh flex-col bg-surface text-copy`}>
-      {user && !live && <Reconnecting />}
-      <div className="mx-auto flex w-full max-w-[30rem] flex-1 flex-col px-5 pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      {children}
+    </div>
+  )
+}
+
+/** A surface set out the usual way: the wordmark on top, one column under it. */
+export function Screen(props: {
+  tone?: Tone
+  /** For the browser tab. */
+  title?: string
+  /** Show the link to the account view. */
+  account?: boolean
+  children: ReactNode
+}) {
+  const { tone, title, account, children } = props
+  const { user } = useStore()
+
+  return (
+    <Surface tone={tone} title={title}>
+      <Reconnecting />
+      <div
+        className={`${ui.column} pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))]`}
+      >
         <header className="flex min-h-14 items-center justify-between gap-4">
           <a
             className="inline-flex flex-none items-center gap-2 text-wordmark font-extrabold tracking-[-0.02em] text-ink"
@@ -94,7 +121,7 @@ export function Screen(props: {
         </header>
         {children}
       </div>
-    </div>
+    </Surface>
   )
 }
 

@@ -59,6 +59,28 @@ It's bundled with the app, not loaded from a font service.
   can't work in this browser, say that and say what to do instead.
 - Real apostrophes (’), not straight ones.
 
+## Messages
+
+Once two people are matched they can message each other. The conversation is
+part of the match, so it's red, and it follows every rule above. It doesn't look
+like a messaging app, and that's on purpose.
+
+- It's a ruled log, like the hall list: who, when, what. “You” and the other
+  person's first name tell the two sides apart. Nothing sits in a bubble.
+- The newest message is at the bottom, next to the field, where a thumb and the
+  keyboard are. A conversation with one message in it starts there too.
+- Four things can be said in one tap (“I’m here”, “On my way”, “Running late”,
+  “Where are you?”), because this gets used one-handed at a door. They're the
+  same square buttons as everywhere else, two by two. They step aside while
+  someone is typing, when the keyboard has most of the screen.
+- What became of a message is said in words under it: “Sending…”, “Sent”,
+  “Read”, or “Not sent” with a way to try again. No ticks.
+- A message nobody has read yet shows on the match screen as a solid band under
+  the headline, turned inside out like the chosen hall. It's the one thing that
+  changed, so it's the first thing to see. Nothing slides in or pops up.
+- The conversation says up front that it's deleted when the swipe is over. It
+  is.
+
 ## Things this app doesn't do
 
 Each of these is a default that makes an app look like every other app:
@@ -71,7 +93,11 @@ Each of these is a default that makes an app look like every other app:
 - Inter, or the system font, for everything.
 - Things that fade, slide or scale on hover.
 - Shimmering placeholders, toasts, confetti.
-- "Welcome back!", "seamless", "effortless", made-up statistics.
+- Chat bubbles, a circle with someone's initials in it, a paper plane for
+  “send”, three dots bouncing while someone types.
+- A red dot with a number in it. When something is new, a sentence says so.
+- "Welcome back!", "seamless", "effortless", "Type a message…", made-up
+  statistics.
 
 ## Where the values live
 

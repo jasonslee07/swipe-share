@@ -17,6 +17,9 @@ export const error = 'font-bold text-alert'
 
 // ---- Layout ----
 
+/** The one column a screen is set in. On a wide window it sits in the middle. */
+export const column = 'mx-auto flex w-full max-w-[30rem] flex-1 flex-col px-5'
+
 /** The body of a screen: a column of blocks with even space between them. */
 export const main = 'flex flex-1 flex-col gap-6 pt-5'
 export const mainRoomy = 'flex flex-1 flex-col gap-8 pt-8'

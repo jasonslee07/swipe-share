@@ -217,3 +217,8 @@ export const confirmDone = (id: string) => send('POST', `/api/requests/${id}/don
 export const dismiss = (id: string) => send('POST', `/api/requests/${id}/dismiss`)
 export const saveNote = (id: string, note: string) =>
   send('PUT', `/api/requests/${id}/note`, { note })
+/** `key` is this app's own name for the message. Sending it again under the same one is safe. */
+export const sendMessage = (id: string, key: string, text: string) =>
+  send('POST', `/api/requests/${id}/messages`, { key, text })
+export const markRead = (id: string, upTo: number) =>
+  send('PUT', `/api/requests/${id}/read`, { upTo })

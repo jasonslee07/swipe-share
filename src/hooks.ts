@@ -2,6 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { explain } from './copy.ts'
 import type { Nearby } from './geo.ts'
 import { getNearby, subscribeNearby } from './geo.ts'
+import type { Outgoing } from './outbox.ts'
+import { getOutbox, subscribeOutbox } from './outbox.ts'
 import type { PushStatus } from './push.ts'
 import { getPushStatus, subscribePush } from './push.ts'
 import type { Store } from './store.ts'
@@ -17,6 +19,11 @@ export function usePush(): PushStatus {
 
 export function useNearby(): Nearby {
   return useSyncExternalStore(subscribeNearby, getNearby)
+}
+
+/** Messages sent from this device that are still on their way, or didn't go. */
+export function useOutbox(): readonly Outgoing[] {
+  return useSyncExternalStore(subscribeOutbox, getOutbox)
 }
 
 /** The server's idea of the current time, refreshed on an interval. */

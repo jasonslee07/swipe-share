@@ -23,3 +23,8 @@ export const CODE_RESEND_GAP = 30_000
 
 export const NAME_MAX = 24
 export const NOTE_MAX = 60
+
+/** The longest one message between a matched pair can be. */
+export const MESSAGE_MAX = 240
+/** A conversation shows its newest messages, up to this many. */
+export const THREAD_MAX = 50

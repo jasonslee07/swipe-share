@@ -31,6 +31,17 @@ export type RequestStatus = 'open' | 'matched' | 'completed' | 'cancelled' | 'ex
 
 export type Role = 'requester' | 'donor'
 
+/** One thing a matched pair said to each other. */
+export type Message = {
+  /** Goes up with every message, so it's also the order they were sent in. */
+  id: number
+  /** Made up by the sender's app, which knows its own message by it when it comes back. */
+  key: string
+  mine: boolean
+  text: string
+  sentAt: number
+}
+
 /** The one request a user is currently part of, on either side. */
 export type Engagement = {
   id: string
@@ -48,6 +59,12 @@ export type Engagement = {
   partnerDone: boolean
   /** Who ended a cancelled or expired request. */
   endedBy: Role | 'timeout' | null
+  /** While matched: what the two have said, oldest first. Empty the rest of the time. */
+  messages: Message[]
+  /** The newest of the partner's messages this user has seen, by id. 0 for none. */
+  read: number
+  /** The newest of this user's messages the partner has seen, by id. 0 for none. */
+  partnerRead: number
 }
 
 export type AppState = {
@@ -86,5 +103,6 @@ export type ErrorCode =
   | 'taken'
   | 'gone'
   | 'not_here'
+  | 'too_many_messages'
   | 'rate_limited'
   | 'server_error'

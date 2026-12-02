@@ -4,6 +4,7 @@ import type {
   Engagement,
   ErrorCode,
   HallStatus,
+  Message,
   RequestStatus,
   Role,
   WaitingRequest,
@@ -14,9 +15,11 @@ import {
   CHECKIN_TTL,
   DONE_GRACE,
   MATCH_TTL,
+  MESSAGE_MAX,
   NOTE_MAX,
   REQUEST_TTL,
   RESULT_TTL,
+  THREAD_MAX,
 } from '../shared/rules.ts'
 import type { Db } from './db.ts'
 import { transaction } from './db.ts'
@@ -41,6 +44,8 @@ export type Notice = {
   tag: string
   /** Not worth delivering after this many milliseconds. */
   ttl: number
+  /** Tapping it opens the conversation, not just the app. */
+  view?: 'chat'
 }
 
 /** What a change did, for whoever has to tell people about it. */
@@ -68,6 +73,16 @@ type RequestRow = {
   requester_seen: number
   donor_seen: number
   reopened: number
+  requester_read: number
+  donor_read: number
+}
+
+type MessageRow = {
+  id: number
+  sender_id: string
+  key: string
+  body: string
+  created_at: number
 }
 
 type Params = SQLInputValue[] | [Record<string, SQLInputValue>]
@@ -79,6 +94,19 @@ function one<T>(statement: StatementSync, ...params: Params): T | undefined {
 function many<T>(statement: StatementSync, ...params: Params): T[] {
   return statement.all(...(params as SQLInputValue[])) as T[]
 }
+
+/** What someone typed, as one tidy line: no control characters, no runs of spaces, no longer than `max`. */
+function oneLine(input: string, max: number): string {
+  const text = input
+    .replace(/\p{Cc}/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  // Counted in whole characters, so an emoji at the limit isn't cut in half.
+  return [...text].slice(0, max).join('').trimEnd()
+}
+
+/** What an app may call one of its messages. */
+const MESSAGE_KEY = /^[\w-]{8,40}$/
 
 const notice = {
   needsSwipe: (name: string, hall: Hall) => ({
@@ -100,6 +128,10 @@ const notice = {
   lapsed: (hall: Hall) => ({
     title: 'No one picked up your request',
     body: `No donor at ${hall.short} accepted in time.`,
+  }),
+  message: (name: string, text: string) => ({
+    title: `Message from ${name}`,
+    body: text,
   }),
 }
 
@@ -158,6 +190,14 @@ export function createMatching(db: Db, now: Clock) {
        WHERE status = 'open' AND expires_at > ? GROUP BY hall_id`,
     ),
     passed: db.prepare('SELECT 1 AS yes FROM passes WHERE request_id = ? AND user_id = ?'),
+    // Newest first, so the limit keeps the newest ones. They're turned around before they're shown.
+    thread: db.prepare(
+      `SELECT id, sender_id, key, body, created_at FROM messages
+       WHERE request_id = ? ORDER BY id DESC LIMIT ?`,
+    ),
+    newestFrom: db.prepare(
+      'SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE request_id = ? AND sender_id = ?',
+    ),
 
     insert: db.prepare(
       `INSERT INTO requests (id, hall_id, requester_id, status, created_at, expires_at)
@@ -169,7 +209,8 @@ export function createMatching(db: Db, now: Clock) {
     ),
     reopen: db.prepare(
       `UPDATE requests SET status = 'open', donor_id = NULL, matched_at = NULL,
-         donor_done_at = NULL, donor_note = '', expires_at = ?, reopened = reopened + 1
+         donor_done_at = NULL, donor_note = '', requester_read = 0, donor_read = 0,
+         expires_at = ?, reopened = reopened + 1
        WHERE id = ?`,
     ),
     end: db.prepare('UPDATE requests SET status = ?, ended_at = ?, ended_by = ? WHERE id = ?'),
@@ -195,6 +236,14 @@ export function createMatching(db: Db, now: Clock) {
          expires_at = excluded.expires_at`,
     ),
     dropCheckin: db.prepare('DELETE FROM checkins WHERE user_id = ?'),
+    // The same message sent twice is the app trying again, so the second one changes nothing.
+    say: db.prepare(
+      `INSERT INTO messages (request_id, sender_id, key, body, created_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (request_id, sender_id, key) DO NOTHING`,
+    ),
+    requesterRead: db.prepare('UPDATE requests SET requester_read = ? WHERE id = ?'),
+    donorRead: db.prepare('UPDATE requests SET donor_read = ? WHERE id = ?'),
+    dropMessages: db.prepare('DELETE FROM messages WHERE request_id = ?'),
 
     lapsedOpen: db.prepare(`SELECT * FROM requests WHERE status = 'open' AND expires_at <= ?`),
     staleMatches: db.prepare(
@@ -233,8 +282,14 @@ export function createMatching(db: Db, now: Clock) {
     }).map((row) => row.user_id)
   }
 
+  /** Closes a request for good. What the two said to each other isn't kept. */
+  function end(requestId: string, status: RequestStatus, t: number, by: Role | 'timeout' | null) {
+    sql.end.run(status, t, by, requestId)
+    sql.dropMessages.run(requestId)
+  }
+
   function complete(request: RequestRow, t: number) {
-    sql.end.run('completed', t, null, request.id)
+    end(request.id, 'completed', t, null)
     // One guest pass, one check-in. The donor can check in again for another.
     if (request.donor_id) sql.dropCheckin.run(request.donor_id)
   }
@@ -244,7 +299,7 @@ export function createMatching(db: Db, now: Clock) {
     const out: Outcome = { affected: [], notices: [] }
 
     for (const request of many<RequestRow>(sql.lapsedOpen, t)) {
-      sql.end.run('expired', t, 'timeout', request.id)
+      end(request.id, 'expired', t, 'timeout')
       out.affected.push(request.requester_id, ...usersAt(request.hall_id, t))
       out.notices.push({
         userId: request.requester_id,
@@ -259,7 +314,7 @@ export function createMatching(db: Db, now: Clock) {
       if (request.requester_done_at !== null || request.donor_done_at !== null) {
         complete(request, t)
       } else {
-        sql.end.run('expired', t, 'timeout', request.id)
+        end(request.id, 'expired', t, 'timeout')
       }
       out.affected.push(request.requester_id)
       if (request.donor_id) out.affected.push(request.donor_id)
@@ -375,7 +430,7 @@ export function createMatching(db: Db, now: Clock) {
       // The donor already said the swipe happened.
       if (request.donor_done_at !== null) throw new MatchError('bad_request')
 
-      sql.end.run('cancelled', t, 'requester', requestId)
+      end(requestId, 'cancelled', t, 'requester')
       sql.requesterSeen.run(requestId)
       const out: Outcome = { affected: [userId, ...usersAt(request.hall_id, t)], notices: [] }
       if (request.donor_id) {
@@ -401,6 +456,8 @@ export function createMatching(db: Db, now: Clock) {
       if (request.requester_done_at !== null) throw new MatchError('bad_request')
 
       sql.reopen.run(t + REQUEST_TTL, requestId)
+      // Whoever accepts next starts a conversation of their own.
+      sql.dropMessages.run(requestId)
       sql.pass.run(requestId, userId)
       sql.dropCheckin.run(userId)
 
@@ -468,11 +525,7 @@ export function createMatching(db: Db, now: Clock) {
   /** A short "how to spot me" line shown to the other person. */
   function setNote(userId: string, requestId: string, input: unknown): Outcome {
     if (typeof input !== 'string') throw new MatchError('bad_request')
-    const note = input
-      .replace(/\p{Cc}/gu, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, NOTE_MAX)
+    const note = oneLine(input, NOTE_MAX)
     return mutate(() => {
       const request = getRequest(requestId)
       if (!request || (request.requester_id !== userId && request.donor_id !== userId)) {
@@ -484,6 +537,69 @@ export function createMatching(db: Db, now: Clock) {
       const out: Outcome = { affected: [request.requester_id], notices: [] }
       if (request.donor_id) out.affected.push(request.donor_id)
       return out
+    })
+  }
+
+  /**
+   * One message to the other person in a match. `key` is the sending app's own
+   * name for it: when the app sends it again because the answer never arrived,
+   * the message is still only there once.
+   */
+  function say(userId: string, requestId: string, key: unknown, input: unknown): Outcome {
+    if (typeof key !== 'string' || !MESSAGE_KEY.test(key)) throw new MatchError('bad_request')
+    if (typeof input !== 'string') throw new MatchError('bad_request')
+    const text = oneLine(input, MESSAGE_MAX)
+    if (!text) throw new MatchError('bad_request')
+    return mutate((t) => {
+      const request = getRequest(requestId)
+      if (!request || (request.requester_id !== userId && request.donor_id !== userId)) {
+        throw new MatchError('not_found')
+      }
+      if (request.status !== 'matched') throw new MatchError('gone')
+
+      const { changes } = sql.say.run(requestId, userId, key, text, t)
+      if (changes === 0) return { affected: [userId], notices: [] }
+      const partnerId = request.requester_id === userId ? request.donor_id! : request.requester_id
+      return {
+        affected: [userId, partnerId],
+        notices: [
+          {
+            userId: partnerId,
+            ...notice.message(nameOf(userId), text),
+            tag: requestId,
+            // No use once the match itself has run out.
+            ttl: request.expires_at - t,
+            view: 'chat',
+          },
+        ],
+      }
+    })
+  }
+
+  /** This user has seen the other person's messages, up to and including the one with this id. */
+  function markRead(userId: string, requestId: string, upTo: unknown): Outcome {
+    if (typeof upTo !== 'number' || !Number.isSafeInteger(upTo) || upTo < 0) {
+      throw new MatchError('bad_request')
+    }
+    return mutate(() => {
+      const request = getRequest(requestId)
+      if (!request || (request.requester_id !== userId && request.donor_id !== userId)) {
+        throw new MatchError('not_found')
+      }
+      // The match can end while this is on its way. Then there's nothing left to mark.
+      if (request.status !== 'matched') return { affected: [userId], notices: [] }
+
+      const asRequester = request.requester_id === userId
+      const partnerId = asRequester ? request.donor_id! : request.requester_id
+      const before = asRequester ? request.requester_read : request.donor_read
+      // Never past what the other person has sent, and never backwards.
+      const newest = one<{ id: number }>(sql.newestFrom, requestId, partnerId)!.id
+      const read = Math.max(before, Math.min(upTo, newest))
+      if (read === before) return { affected: [userId], notices: [] }
+
+      if (asRequester) sql.requesterRead.run(read, requestId)
+      else sql.donorRead.run(read, requestId)
+      return { affected: [userId, partnerId], notices: [] }
     })
   }
 
@@ -537,11 +653,25 @@ export function createMatching(db: Db, now: Clock) {
     }))
   }
 
+  /** The conversation in a match, as one of the two sees it. */
+  function thread(requestId: string, userId: string): Message[] {
+    return many<MessageRow>(sql.thread, requestId, THREAD_MAX)
+      .reverse()
+      .map((row) => ({
+        id: row.id,
+        key: row.key,
+        mine: row.sender_id === userId,
+        text: row.body,
+        sentAt: row.created_at,
+      }))
+  }
+
   function toEngagement(request: RequestRow, userId: string): Engagement {
     const asRequester = request.requester_id === userId
     const partnerId = asRequester ? request.donor_id : request.requester_id
     const myDoneAt = asRequester ? request.requester_done_at : request.donor_done_at
     const theirDoneAt = asRequester ? request.donor_done_at : request.requester_done_at
+    const matched = request.status === 'matched'
     return {
       id: request.id,
       hallId: request.hall_id,
@@ -560,6 +690,9 @@ export function createMatching(db: Db, now: Clock) {
       done: myDoneAt !== null,
       partnerDone: theirDoneAt !== null,
       endedBy: request.ended_by,
+      messages: matched ? thread(request.id, userId) : [],
+      read: matched ? (asRequester ? request.requester_read : request.donor_read) : 0,
+      partnerRead: matched ? (asRequester ? request.donor_read : request.requester_read) : 0,
     }
   }
 
@@ -595,6 +728,8 @@ export function createMatching(db: Db, now: Clock) {
     done,
     dismiss,
     setNote,
+    say,
+    markRead,
     withdraw,
     audienceOf,
     halls,

@@ -91,7 +91,12 @@ export function createPush(db: Db, subject: string, deliver: Deliver = sendNotif
 
     async send(notice) {
       const targets = forUser.all(notice.userId) as PushTarget[]
-      const payload = JSON.stringify({ title: notice.title, body: notice.body, tag: notice.tag })
+      const payload = JSON.stringify({
+        title: notice.title,
+        body: notice.body,
+        tag: notice.tag,
+        view: notice.view,
+      })
       await Promise.all(
         targets.map(async (target) => {
           try {
