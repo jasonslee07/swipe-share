@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { createSession, findOrCreateUser, sessionUser } from './auth.ts'
 import { migrate, MIGRATIONS, openDb } from './db.ts'
+import { createMatching } from './matching.ts'
 
 function version(db: DatabaseSync): number {
   return (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
@@ -37,6 +38,27 @@ test('a database from before the address column upgrades in place', () => {
   const email = { account: 'testudo@umd.edu', address: 'testudo@terpmail.umd.edu' }
   assert.equal(findOrCreateUser(db, email, 3).id, 'u1')
   assert.equal(sessionUser(db, token, 4)?.email, 'testudo@terpmail.umd.edu')
+})
+
+test('a database from before messages upgrades in place', () => {
+  const db = new DatabaseSync(':memory:')
+  migrate(db, 2)
+  db.exec(
+    `INSERT INTO users (id, email, name, created_at)
+       VALUES ('u1', 'ada@umd.edu', 'Ada', 1), ('u2', 'ben@umd.edu', 'Ben', 1);
+     INSERT INTO requests (id, hall_id, requester_id, donor_id, status, created_at, expires_at)
+       VALUES ('r1', 'south', 'u1', 'u2', 'matched', 1, 1000)`,
+  )
+
+  migrate(db)
+
+  assert.equal(version(db), MIGRATIONS.length)
+  // A match that was under way during the upgrade carries on, and now the two can talk.
+  const matching = createMatching(db, () => 2)
+  const before = matching.stateFor('u1')?.engagement
+  assert.deepEqual([before?.messages, before?.read, before?.partnerRead], [[], 0, 0])
+  matching.say('u2', 'r1', 'first-message', 'On my way')
+  assert.equal(matching.stateFor('u1')?.engagement?.messages[0].text, 'On my way')
 })
 
 test('reopening a database file keeps what is in it', (t) => {

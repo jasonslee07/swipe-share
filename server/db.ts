@@ -85,6 +85,23 @@ export const MIGRATIONS = [
   -- person actually typed the last time they signed in, to show back to them.
   ALTER TABLE users ADD COLUMN address TEXT NOT NULL DEFAULT '';
   `,
+  `
+  -- What a matched pair say to each other. Deleted when the match ends.
+  CREATE TABLE messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+    sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- Made up by the sender's app. Sending the same one again stores nothing new.
+    key TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (request_id, sender_id, key)
+  ) STRICT;
+
+  -- The newest message from the other person that each side has seen.
+  ALTER TABLE requests ADD COLUMN requester_read INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE requests ADD COLUMN donor_read INTEGER NOT NULL DEFAULT 0;
+  `,
 ]
 
 export function openDb(file: string): Db {
