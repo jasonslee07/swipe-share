@@ -1,6 +1,8 @@
+import { useEffect } from 'react'
 import { Screen } from './components/Screen.tsx'
 import { useHash, useStore } from './hooks.ts'
 import { Account } from './screens/Account.tsx'
+import { Chat } from './screens/Chat.tsx'
 import { Home } from './screens/Home.tsx'
 import { Matched } from './screens/Matched.tsx'
 import { NameStep } from './screens/NameStep.tsx'
@@ -12,6 +14,15 @@ import * as ui from './ui.ts'
 export default function App() {
   const { ready, unreachable, user, state } = useStore()
   const hash = useHash()
+
+  // The conversation ends with the match. Its address is taken down with it, so
+  // the next match doesn't open on a conversation nobody has started.
+  const matched = state?.engagement?.status === 'matched'
+  useEffect(() => {
+    if (hash === '#chat' && state && !matched) {
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }, [hash, state, matched])
 
   // Still finding out who this is. No spinner: it's almost always instant.
   if (!ready || (user && !state)) {
@@ -38,6 +49,7 @@ export default function App() {
       return <Waiting key={engagement.id} state={state} engagement={engagement} />
     }
     if (engagement.status === 'matched') {
+      if (hash === '#chat') return <Chat key={engagement.id} engagement={engagement} />
       return <Matched key={engagement.id} engagement={engagement} />
     }
     return <Result key={engagement.id} state={state} engagement={engagement} />
