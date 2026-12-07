@@ -12,27 +12,39 @@ import { newId, sha256 } from './util.ts'
 
 const SESSION_TTL = 90 * 24 * 60 * 60_000
 
-export type SchoolEmail = {
-  /** The account key. One per student, whichever alias they typed. */
+export type Email = {
+  /** The account key. One per person, whichever of their addresses they typed. */
   account: string
   /** The address as typed, or as Google gave it. A code goes here. */
   address: string
 }
 
+// The two halves of an address, as a browser's email field takes them, except
+// that the half after the @ needs a dot: "me@gmail" is a slip, not an address.
+const LOCAL_PART = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/
+const DOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
+/** What comes before the @ in a school address: the student's ID, then anything after a "+". */
+const SCHOOL_ID = /^([a-z0-9][a-z0-9._-]*)(?:\+[a-z0-9._+-]*)?$/
+
 /**
- * Accepts an address at one of the school's domains. The domains are treated
- * as aliases of one mailbox (jdoe@umd.edu and jdoe@terpmail.umd.edu are the
- * same student), and so is anything after a "+".
+ * Accepts an email address from anywhere. The school's domains are treated as
+ * aliases of one mailbox (jdoe@umd.edu and jdoe@terpmail.umd.edu are the same
+ * student), and so is anything after a "+". An address from anywhere else is
+ * an account of its own, exactly as written: nothing says two of those reach
+ * the same person.
  */
-export function parseSchoolEmail(input: unknown, domains: readonly string[]): SchoolEmail | null {
+export function parseEmail(input: unknown, schoolDomains: readonly string[]): Email | null {
   if (typeof input !== 'string') return null
   const address = input.trim().toLowerCase()
   if (address.length > 254) return null
-  const match = /^([a-z0-9][a-z0-9._-]*)(?:\+[a-z0-9._+-]*)?@([a-z0-9.-]+)$/.exec(address)
-  if (!match) return null
-  const [, id, domain] = match
-  if (!domains.includes(domain)) return null
-  return { account: `${id}@${domains[0]}`, address }
+  const [name, domain, ...more] = address.split('@')
+  if (!name || !domain || more.length > 0) return null
+  if (schoolDomains.includes(domain)) {
+    const id = SCHOOL_ID.exec(name)?.[1]
+    return id ? { account: `${id}@${schoolDomains[0]}`, address } : null
+  }
+  if (!LOCAL_PART.test(name) || !DOMAIN.test(domain)) return null
+  return { account: address, address }
 }
 
 /** A first name as the user typed it, tidied. Null if it isn't usable. */
@@ -102,8 +114,8 @@ type UserRow = { id: string; email: string; name: string }
 // What a user sees as "their email" is the address they signed in with, not the account key.
 const USER_COLUMNS = `users.id, COALESCE(NULLIF(users.address, ''), users.email) AS email, users.name`
 
-/** Finds the account for a school email, making it on first sign-in. */
-export function findOrCreateUser(db: Db, email: SchoolEmail, now: number): User {
+/** Finds the account for an email address, making it on first sign-in. */
+export function findOrCreateUser(db: Db, email: Email, now: number): User {
   const existing = db.prepare('SELECT id, name FROM users WHERE email = ?').get(email.account) as
     | { id: string; name: string }
     | undefined

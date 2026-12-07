@@ -8,7 +8,7 @@ import {
   endSession,
   findOrCreateUser,
   issueCode,
-  parseSchoolEmail,
+  parseEmail,
   sessionUser,
 } from './auth.ts'
 import { openDb } from './db.ts'
@@ -16,10 +16,10 @@ import { openDb } from './db.ts'
 const DOMAINS = ['umd.edu', 'terpmail.umd.edu']
 const T0 = 1_800_000_000_000
 
-function school(address: string) {
-  const email = parseSchoolEmail(address, DOMAINS)
-  assert.ok(email)
-  return email
+function email(address: string) {
+  const parsed = parseEmail(address, DOMAINS)
+  assert.ok(parsed)
+  return parsed
 }
 
 function issue(db: ReturnType<typeof openDb>, account: string, now: number): string {
@@ -29,36 +29,78 @@ function issue(db: ReturnType<typeof openDb>, account: string, now: number): str
 }
 
 test('accepts both UMD domains as the same account', () => {
-  const a = parseSchoolEmail('testudo@umd.edu', DOMAINS)
-  const b = parseSchoolEmail('  Testudo@TERPmail.umd.edu ', DOMAINS)
+  const a = parseEmail('testudo@umd.edu', DOMAINS)
+  const b = parseEmail('  Testudo@TERPmail.umd.edu ', DOMAINS)
   assert.equal(a?.account, 'testudo@umd.edu')
   assert.equal(b?.account, 'testudo@umd.edu')
   // The code still goes to the address they typed.
   assert.equal(b?.address, 'testudo@terpmail.umd.edu')
 })
 
-test('a +tag does not make a second account', () => {
-  const email = parseSchoolEmail('testudo+two@terpmail.umd.edu', DOMAINS)
-  assert.equal(email?.account, 'testudo@umd.edu')
-  assert.equal(email?.address, 'testudo+two@terpmail.umd.edu')
+test('at the school, a +tag does not make a second account', () => {
+  const tagged = parseEmail('testudo+two@terpmail.umd.edu', DOMAINS)
+  assert.equal(tagged?.account, 'testudo@umd.edu')
+  assert.equal(tagged?.address, 'testudo+two@terpmail.umd.edu')
 })
 
-test('rejects addresses that are not at the school', () => {
-  const rejected = [
+test('an address from anywhere else is an account of its own', () => {
+  const outside = [
     'testudo@gmail.com',
+    'someone.else@towson.edu',
+    // Close to the school's domains, but not them, so not folded into a student's account.
     'testudo@cs.umd.edu',
     'testudo@umd.edu.evil.com',
     'testudo@notumd.edu',
-    'testudo@umd.edu@evil.com',
-    'umd.edu',
+    // Rarer characters that mail services do allow.
+    "o'brien_42@mail.example.co.uk",
+  ]
+  for (const address of outside) {
+    assert.deepEqual(parseEmail(address, DOMAINS), { account: address, address }, address)
+  }
+  // Tidied up the same way the school's are.
+  assert.deepEqual(parseEmail('  Testudo@Gmail.com ', DOMAINS), {
+    account: 'testudo@gmail.com',
+    address: 'testudo@gmail.com',
+  })
+})
+
+test('away from the school, a +tag is a different account', () => {
+  // Only some mail services deliver these to the same person, so it isn't assumed.
+  const plain = parseEmail('testudo@gmail.com', DOMAINS)
+  const tagged = parseEmail('testudo+two@gmail.com', DOMAINS)
+  assert.equal(tagged?.account, 'testudo+two@gmail.com')
+  assert.notEqual(tagged?.account, plain?.account)
+})
+
+test('what is not an email address is refused', () => {
+  const rejected = [
+    'testudo',
+    'testudo@',
+    '@gmail.com',
     '@umd.edu',
+    'umd.edu',
+    'test udo@gmail.com',
     'test udo@umd.edu',
+    'testudo@umd.edu@evil.com',
+    // Nowhere mail can go: no dot, or a dot in the wrong place.
+    'testudo@gmail',
+    'testudo@gmail..com',
+    'testudo@.gmail.com',
+    'testudo@gmail.com.',
+    'testudo@-gmail.com',
+    // More than an address.
+    'Testudo <testudo@gmail.com>',
+    'testudo@gmail.com, mallory@example.com',
+    'testudo@gmail.com\nBcc: mallory',
+    `${'x'.repeat(250)}@gmail.com`,
+    // The school's own IDs are plainer than what other places allow.
+    "o'brien@umd.edu",
     '',
     null,
     42,
   ]
   for (const input of rejected) {
-    assert.equal(parseSchoolEmail(input, DOMAINS), null, String(input))
+    assert.equal(parseEmail(input, DOMAINS), null, String(input))
   }
 })
 
@@ -116,21 +158,33 @@ test('codes cannot be requested back to back', () => {
 
 test('either address signs in to the same account, and shows the one that was typed', () => {
   const db = openDb(':memory:')
-  const first = findOrCreateUser(db, school('testudo@umd.edu'), T0)
+  const first = findOrCreateUser(db, email('testudo@umd.edu'), T0)
   assert.equal(first.name, '')
   assert.equal(first.email, 'testudo@umd.edu')
   const token = createSession(db, first.id, T0)
 
-  const second = findOrCreateUser(db, school('Testudo+dining@terpmail.umd.edu'), T0 + 1000)
+  const second = findOrCreateUser(db, email('Testudo+dining@terpmail.umd.edu'), T0 + 1000)
 
   assert.equal(second.id, first.id)
   assert.equal(second.email, 'testudo+dining@terpmail.umd.edu')
   assert.equal(sessionUser(db, token, T0 + 2000)?.email, 'testudo+dining@terpmail.umd.edu')
 })
 
+test('someone from outside the school gets an account of their own', () => {
+  const db = openDb(':memory:')
+  const student = findOrCreateUser(db, email('testudo@umd.edu'), T0)
+
+  const guest = findOrCreateUser(db, email('testudo@gmail.com'), T0)
+
+  assert.notEqual(guest.id, student.id)
+  assert.equal(guest.email, 'testudo@gmail.com')
+  // And finds it again the next time.
+  assert.equal(findOrCreateUser(db, email('Testudo@Gmail.com'), T0 + 1000).id, guest.id)
+})
+
 test('a session finds its user until it is ended', () => {
   const db = openDb(':memory:')
-  const user = findOrCreateUser(db, school('testudo@umd.edu'), T0)
+  const user = findOrCreateUser(db, email('testudo@umd.edu'), T0)
   const token = createSession(db, user.id, T0)
 
   assert.equal(sessionUser(db, token, T0 + 1000)?.id, user.id)
@@ -142,7 +196,7 @@ test('a session finds its user until it is ended', () => {
 
 test('a session expires eventually', () => {
   const db = openDb(':memory:')
-  const user = findOrCreateUser(db, school('testudo@umd.edu'), T0)
+  const user = findOrCreateUser(db, email('testudo@umd.edu'), T0)
   const token = createSession(db, user.id, T0)
   const year = 365 * 24 * 60 * 60_000
   assert.equal(sessionUser(db, token, T0 + year), null)
