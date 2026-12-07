@@ -1,8 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Clock } from './util.ts'
 
-// Signing in with a Google account, kept to the school's Google domains. This is
-// the ordinary "authorization code" flow from Google's OpenID Connect guide:
+// Signing in with a Google account. Any account will do. This is the ordinary
+// "authorization code" flow from Google's OpenID Connect guide:
 // https://developers.google.com/identity/openid-connect/openid-connect
 
 const AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
@@ -12,8 +12,8 @@ const TOKEN_TIMEOUT = 10_000
 
 export type GoogleOutcome =
   | { ok: true; email: string }
-  /** They backed out, it wasn't a school account, or something else went wrong. */
-  | { ok: false; reason: 'cancelled' | 'wrong-account' | 'failed' }
+  /** They backed out, or something went wrong. */
+  | { ok: false; reason: 'cancelled' | 'failed' }
 
 export type GoogleSignIn = {
   /**
@@ -35,11 +35,6 @@ function same(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y)
 }
 
-/** The part of an address after the @, in lower case. */
-function domainOf(address: string): string {
-  return address.slice(address.lastIndexOf('@') + 1).toLowerCase()
-}
-
 /** What an ID token says about the account. */
 function readClaims(idToken: unknown): Record<string, unknown> | null {
   const payload = typeof idToken === 'string' ? idToken.split('.')[1] : undefined
@@ -55,15 +50,13 @@ function readClaims(idToken: unknown): Record<string, unknown> | null {
 export function createGoogleSignIn(options: {
   clientId: string
   clientSecret: string
-  /** The Google Workspace domains that count as the school. */
-  domains: readonly string[]
   now?: Clock
   /** Stands in for fetch in tests. */
   fetch?: typeof fetch
   /** Where problems worth an operator's attention go. */
   log?: (message: string) => void
 }): GoogleSignIn {
-  const { clientId, clientSecret, domains } = options
+  const { clientId, clientSecret } = options
   const now = options.now ?? Date.now
   const request = options.fetch ?? fetch
   const log = options.log ?? console.error
@@ -85,10 +78,8 @@ export function createGoogleSignIn(options: {
         nonce,
         code_challenge: createHash('sha256').update(verifier).digest('base64url'),
         code_challenge_method: 'S256',
-        // A hint about which accounts to offer. Anyone can change it in the
-        // address bar, so the check that counts is the one in finish().
-        hd: domains.length === 1 ? domains[0] : '*',
-        // Always ask which account, so a personal one isn't picked silently.
+        // Always ask which account. Someone with more than one would otherwise
+        // be signed in with whichever Google picked.
         prompt: 'select_account',
       }).toString()
       return { url: url.toString(), ticket: [state, nonce, verifier].join('.') }
@@ -150,21 +141,9 @@ export function createGoogleSignIn(options: {
         return failed
       }
 
-      // Only an account that belongs to an organization has `hd`, and it says
-      // which one. A personal Gmail account has none.
-      const { hd, email } = claims
-      if (typeof hd !== 'string' || !domains.includes(hd.toLowerCase())) {
-        // A school address that Google files under some other organization is
-        // worth a line. If that's how the school is set up, nobody can get in
-        // until that organization is added to the domains.
-        if (typeof email === 'string' && domains.includes(domainOf(email))) {
-          const organization = typeof hd === 'string' ? JSON.stringify(hd) : 'no organization'
-          log(
-            `Turned away a Google account with a school address. Google files it under ${organization}, not ${domains.join(' or ')}.`,
-          )
-        }
-        return { ok: false, reason: 'wrong-account' }
-      }
+      // The address is the only thing that says who this is, so it has to be
+      // one Google has confirmed is theirs.
+      const { email } = claims
       if (claims.email_verified !== true || typeof email !== 'string') return failed
       return { ok: true, email }
     },

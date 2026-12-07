@@ -63,7 +63,6 @@ async function start(
     ? createGoogleSignIn({
         clientId: GOOGLE_CLIENT,
         clientSecret: 'not-a-real-secret',
-        domains: config.emailDomains,
         now: () => now,
         log: () => {},
         fetch: async () => {

@@ -13,9 +13,7 @@ loadEnvFile()
 const config = loadConfig(process.env, { port: 3000, host: undefined })
 
 // People sign in through Google if it’s set up, and with a code sent by email if not.
-const google = config.google
-  ? createGoogleSignIn({ ...config.google, domains: config.emailDomains })
-  : null
+const google = config.google ? createGoogleSignIn(config.google) : null
 const mailer = config.smtpUrl
   ? smtpMailer(config.smtpUrl, config.mailFrom)
   : process.env.MAIL_TO_CONSOLE === '1'
