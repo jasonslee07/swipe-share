@@ -33,12 +33,11 @@ ends, whichever way it ends.
 hall for you. That happens on your phone; your location is never sent to the
 server. What the server knows is the hall you tapped.
 
-**Only students.** You sign in with Google, using your UMD account: the one that
-ends in `@terpmail.umd.edu`, or `@umd.edu`. Any other Google account is turned
-away, and the only thing the app asks Google for is your email address. Both
-addresses belong to the same person, so they sign in to the same account. A
-server that isn't set up for Google emails a 6-digit code to the address
-instead.
+**Anyone can sign in.** You sign in with Google, and any Google account works.
+The only thing the app asks Google for is your email address. A UMD account has
+two addresses, one ending in `@terpmail.umd.edu` and one in `@umd.edu`. Both
+belong to the same person, so they sign in to the same account. A server that
+isn't set up for Google emails a 6-digit code to your address instead.
 
 ## Running it
 
@@ -52,7 +51,7 @@ pnpm dev
 Open http://localhost:5173. Unless you've set up Google sign-in (see
 [Settings](#settings)), development signs you in with a code, and the code isn't
 emailed. It's printed in the terminal where `pnpm dev` is running, so any
-`@umd.edu` address works.
+address works, even a made-up one.
 
 To see a match happen you need two people. Open a second browser profile or a
 private window (so it has its own cookies), sign in there with a different
@@ -116,7 +115,7 @@ All optional in development. Copy `.env.example` to `.env` to change them.
 | `GOOGLE_CLIENT_SECRET` | The other half. Keep it out of git.                                                    |
 | `SMTP_URL`             | Mail server for sign-in codes, like `smtps://user:pass@smtp.example.com`.              |
 | `MAIL_FROM`            | The From line on those emails.                                                         |
-| `EMAIL_DOMAINS`        | Who can sign in. Defaults to `umd.edu,terpmail.umd.edu`.                               |
+| `EMAIL_DOMAINS`        | The school's domains, treated as one mailbox. Defaults to `umd.edu,terpmail.umd.edu`.  |
 | `DATABASE_PATH`        | Where the SQLite file goes.                                                            |
 | `VAPID_SUBJECT`        | A `mailto:` or URL that push services can contact you at.                              |
 | `TRUST_PROXY`          | Behind a proxy, the header with the visitor's address. `1` means `X-Forwarded-For`.    |
@@ -124,16 +123,16 @@ All optional in development. Copy `.env.example` to `.env` to change them.
 ### Signing in with Google
 
 With `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` set, the sign-in screen is one
-button that goes to Google, and emailed codes are turned off. Google says which
-organization an account belongs to, and only the ones in `EMAIL_DOMAINS` get in.
-A personal Gmail account doesn't.
+button that goes to Google, and emailed codes are turned off. Any Google account
+gets in, a personal Gmail account included, as long as Google has confirmed its
+email address.
 
 The two values come from a project in the
 [Google Cloud console](https://console.cloud.google.com), which is free:
 
 1. Create a project and open Google Auth Platform.
 2. Under Audience, choose External. Internal only lets in accounts from your own
-   organization, and that isn't UMD's.
+   organization.
 3. Under Data Access, add the `openid` and `userinfo.email` scopes. The app asks
    for nothing else.
 4. Under Clients, create a client of the type "Web application". Give it an
@@ -151,9 +150,8 @@ letter. The server makes that address from `APP_URL`. Without `APP_URL`, as in
 development, it goes by the address in the browser, so open
 `http://localhost:5173` and not `http://127.0.0.1:5173`.
 
-If signing in fails for everyone, look at what the server prints. A wrong secret,
-or a school account that Google files under a domain missing from
-`EMAIL_DOMAINS`, is written down there.
+If signing in fails for everyone, look at what the server prints. A wrong secret
+is written down there, and so is not being able to reach Google.
 
 ## Deploying
 
@@ -227,6 +225,8 @@ updates it from whatever is in this folder.
   opened in Safari or Chrome.
 - A phone can't report its location to a website in the background, so "near a
   hall" means "opened the app near a hall". The check-in is what counts.
+- Anyone with an email address can sign in. Nothing checks that they're a UMD
+  student.
 - There's no reporting or blocking yet, no dining hall hours, and no count of how
   many guest passes someone has left.
 - Messages are plain text, 240 characters at most, and a conversation shows its
