@@ -2,7 +2,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { CODE_LENGTH, CODE_RESEND_GAP } from '../../shared/rules.ts'
 import { Screen } from '../components/Screen.tsx'
-import { explainSignIn, stopwatch } from '../copy.ts'
+import { SIGN_IN_FAILED, stopwatch } from '../copy.ts'
 import { useAction, useStore } from '../hooks.ts'
 import { sendCode, signInWithGoogle, verifyCode } from '../store.ts'
 import * as ui from '../ui.ts'
@@ -29,7 +29,7 @@ function Welcome({ children }: { children: ReactNode }) {
   )
 }
 
-/** One button. Google does the rest, and the server checks it was a UMD account. */
+/** One button. Google does the rest. */
 function GoogleStep() {
   const { signInProblem } = useStore()
 
@@ -41,10 +41,10 @@ function GoogleStep() {
         </button>
         {signInProblem ? (
           <p className={ui.error} role="alert">
-            {explainSignIn(signInProblem)}
+            {SIGN_IN_FAILED}
           </p>
         ) : (
-          <p className={ui.small}>Use your UMD account, the one that ends in @terpmail.umd.edu.</p>
+          <p className={ui.small}>Any Google account works.</p>
         )}
       </div>
     </Welcome>
@@ -69,7 +69,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
       <form className="flex flex-col gap-4" onSubmit={submit}>
         <div className="flex flex-col gap-2">
           <label className={ui.label} htmlFor="email">
-            UMD email
+            Email
           </label>
           <input
             id="email"
@@ -79,7 +79,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
             autoComplete="email"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder="you@terpmail.umd.edu"
+            placeholder="you@example.com"
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}

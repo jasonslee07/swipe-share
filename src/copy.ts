@@ -4,7 +4,7 @@ import { PushUnavailable } from './push.ts'
 
 const MESSAGES: Record<string, string> = {
   offline: 'Can’t reach SwipeShare. Check your connection and try again.',
-  bad_email: 'Use your UMD email. It ends in @umd.edu or @terpmail.umd.edu.',
+  bad_email: 'That doesn’t look like an email address. Check it and try again.',
   bad_name: `Enter a first name, up to ${NAME_MAX} letters.`,
   too_many_codes: 'That’s a lot of codes. Wait a minute, then try again.',
   mail_failed: 'The email didn’t send. Try again.',
@@ -36,13 +36,8 @@ export function explainUnsent(error: unknown): string {
   return 'Not sent.'
 }
 
-/** Why coming back from Google didn’t end in being signed in. */
-export function explainSignIn(problem: string): string {
-  if (problem === 'wrong-account') {
-    return 'That wasn’t a UMD account. Pick the Google account that ends in @terpmail.umd.edu.'
-  }
-  return 'Signing in with Google didn’t work. Try again.'
-}
+/** What to say when coming back from Google didn’t end in being signed in. */
+export const SIGN_IN_FAILED = 'Signing in with Google didn’t work. Try again.'
 
 /** "7:42 PM" */
 export function clock(time: number): string {
