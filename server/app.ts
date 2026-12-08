@@ -9,7 +9,7 @@ import {
   findOrCreateUser,
   forgetCode,
   issueCode,
-  parseSchoolEmail,
+  parseEmail,
   pruneAuth,
   renameUser,
   sessionUser,
@@ -180,7 +180,7 @@ export function createApp(deps: {
       open: async ({ req }) => {
         const post = codeMailer()
         const body = await readJson(req)
-        const email = parseSchoolEmail(body.email, config.emailDomains)
+        const email = parseEmail(body.email, config.emailDomains)
         if (!email) throw new HttpError(400, 'bad_email')
 
         const ip = clientIp(req, config.clientIpHeader)
@@ -207,7 +207,7 @@ export function createApp(deps: {
       open: async ({ req, res }) => {
         codeMailer()
         const body = await readJson(req)
-        const email = parseSchoolEmail(body.email, config.emailDomains)
+        const email = parseEmail(body.email, config.emailDomains)
         if (!email) throw new HttpError(400, 'bad_email')
         const ip = clientIp(req, config.clientIpHeader)
         if (!limiter.allow(`verify:ip:${ip}`, 30, 15 * MINUTE)) {
@@ -236,17 +236,16 @@ export function createApp(deps: {
     },
     {
       // Where Google sends the browser back to. Whatever happens, the answer is
-      // a page to go to, with the reason in its address if it didn’t work.
+      // a page to go to, with a note in its address if it didn’t work.
       method: 'GET',
       path: /^\/api\/auth\/google\/callback$/,
       open: async ({ req, res }) => {
         if (!google) throw new HttpError(404, 'not_found')
         const spent = cookie(TICKET, '', 0, secureCookies)
-        const turnBack = (problem: 'wrong-account' | 'failed') =>
-          redirect(res, `/#signin=${problem}`, [spent])
+        const turnBack = () => redirect(res, '/#signin=failed', [spent])
         try {
           const ip = clientIp(req, config.clientIpHeader)
-          if (!limiter.allow(`google:ip:${ip}`, 30, 15 * MINUTE)) return turnBack('failed')
+          if (!limiter.allow(`google:ip:${ip}`, 30, 15 * MINUTE)) return turnBack()
 
           const { searchParams } = new URL(req.url ?? '/', 'http://localhost')
           const ticket = readCookie(req, TICKET)
@@ -254,17 +253,17 @@ export function createApp(deps: {
           if (!outcome.ok) {
             // Changing your mind at Google isn’t a problem to report.
             if (outcome.reason === 'cancelled') return redirect(res, '/', [spent])
-            return turnBack(outcome.reason)
+            return turnBack()
           }
-          const email = parseSchoolEmail(outcome.email, config.emailDomains)
-          if (!email) return turnBack('wrong-account')
+          const email = parseEmail(outcome.email, config.emailDomains)
+          if (!email) return turnBack()
 
           const user = findOrCreateUser(db, email, now())
           const token = createSession(db, user.id, now())
           return redirect(res, '/', [spent, cookie(COOKIE, token, COOKIE_MAX_AGE, secureCookies)])
         } catch (error) {
           console.error(error)
-          return turnBack('failed')
+          return turnBack()
         }
       },
     },

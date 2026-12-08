@@ -22,9 +22,7 @@ const app = createApp({
   // Without SMTP set up, sign-in codes are printed in this terminal.
   mailer: config.smtpUrl ? smtpMailer(config.smtpUrl, config.mailFrom) : consoleMailer(),
   // Only if its credentials are in .env. Then it takes the place of the codes, as it does when deployed.
-  google: config.google
-    ? createGoogleSignIn({ ...config.google, domains: config.emailDomains })
-    : null,
+  google: config.google ? createGoogleSignIn(config.google) : null,
   push: createPush(db, config.vapidSubject),
 })
 

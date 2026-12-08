@@ -15,7 +15,7 @@ function idToken(claims: Record<string, unknown>): string {
 }
 
 /** Google sign-in with a stand-in for Google's token endpoint. */
-function setUp(domains = ['umd.edu', 'terpmail.umd.edu']) {
+function setUp() {
   const asked: { url: string; body: URLSearchParams }[] = []
   const logged: string[] = []
   let answer: () => Response | Promise<Response> = () => Response.json({ error: 'not_set_up' }, { status: 500 })
@@ -23,7 +23,6 @@ function setUp(domains = ['umd.edu', 'terpmail.umd.edu']) {
   const google = createGoogleSignIn({
     clientId: CLIENT_ID,
     clientSecret: CLIENT_SECRET,
-    domains,
     now: () => NOW,
     log: (message) => logged.push(message),
     fetch: async (url, init) => {
@@ -85,6 +84,8 @@ test('the browser is sent to Google with everything the flow needs', () => {
   assert.equal(sent.get('scope'), 'openid email')
   assert.equal(sent.get('code_challenge_method'), 'S256')
   assert.equal(sent.get('prompt'), 'select_account')
+  // Nothing narrows down which accounts Google offers.
+  assert.equal(sent.has('hd'), false)
   assert.ok(state.length >= 32 && nonce.length >= 32)
 
   // The ticket carries the same state and nonce, plus the secret half of the challenge.
@@ -102,13 +103,7 @@ test('the browser is sent to Google with everything the flow needs', () => {
   assert.notEqual(again.ticket, ticket)
 })
 
-test('Google is told which accounts to offer, as far as it can be', () => {
-  // One domain can be named. For more than one, the hint is "any organization".
-  assert.equal(setUp(['terpmail.umd.edu']).begin().sent.get('hd'), 'terpmail.umd.edu')
-  assert.equal(setUp(['umd.edu', 'terpmail.umd.edu']).begin().sent.get('hd'), '*')
-})
-
-test('a school account gets through', async () => {
+test('an account Google vouches for gets through', async () => {
   const { google, begin, claims, googleSays, comeBack, asked } = setUp()
   const { sent, ticket, state, nonce } = begin()
   googleSays(claims(nonce))
@@ -131,49 +126,31 @@ test('a school account gets through', async () => {
   assert.equal(proof, sent.get('code_challenge'))
 })
 
-test('either of the school’s domains counts, however Google spells it', async () => {
-  for (const [hd, email] of [
-    ['umd.edu', 'testudo@umd.edu'],
-    ['TerpMail.UMD.edu', 'testudo@terpmail.umd.edu'],
-  ]) {
-    const { google, begin, claims, googleSays, comeBack } = setUp()
-    const { ticket, state, nonce } = begin()
-    googleSays(claims(nonce, { hd, email }))
-    assert.deepEqual(await google.finish(comeBack(state), ticket, REDIRECT), { ok: true, email })
-  }
-})
-
-test('an account from anywhere else is turned away', async () => {
-  // Each with what should be written down about it, if anything.
-  const elsewhere: [Record<string, unknown>, RegExp | null][] = [
+test('it makes no difference whose account it is', async () => {
+  const accounts: { hd: unknown; email: string }[] = [
+    // The school's, under either of its domains.
+    { hd: 'umd.edu', email: 'testudo@umd.edu' },
+    { hd: 'TerpMail.UMD.edu', email: 'testudo@terpmail.umd.edu' },
     // A personal Gmail account doesn't belong to an organization at all.
-    [{ hd: undefined, email: 'testudo@gmail.com' }, null],
-    [{ hd: 'gmail.com', email: 'testudo@gmail.com' }, null],
-    [{ hd: 'towson.edu', email: 'testudo@towson.edu' }, null],
-    // The address looks right, but Google doesn't say the account is the school's.
-    // If the school's domains were set up wrong, this is what every student
-    // would look like, so it's written down for whoever runs the server.
-    [{ hd: undefined, email: 'testudo@terpmail.umd.edu' }, /under no organization, not umd\.edu or terpmail\.umd\.edu/],
-    [{ hd: 'umd.edu.example.com', email: 'Testudo@TerpMail.UMD.edu' }, /under "umd\.edu\.example\.com", not umd\.edu/],
-    [{ hd: 42, email: 'testudo@umd.edu' }, /under no organization/],
+    { hd: undefined, email: 'testudo@gmail.com' },
+    // Another school's, and a Google account under an address that isn't Google's.
+    { hd: 'towson.edu', email: 'testudo@towson.edu' },
+    { hd: undefined, email: 'testudo@outlook.com' },
+    // What Google says about the organization isn't looked at, even when it's odd.
+    { hd: undefined, email: 'testudo@terpmail.umd.edu' },
+    { hd: 42, email: 'testudo@umd.edu' },
   ]
-  for (const [overrides, note] of elsewhere) {
+  for (const account of accounts) {
     const { google, begin, claims, googleSays, comeBack, logged } = setUp()
     const { ticket, state, nonce } = begin()
-    googleSays(claims(nonce, overrides))
+    googleSays(claims(nonce, account))
     assert.deepEqual(
       await google.finish(comeBack(state), ticket, REDIRECT),
-      { ok: false, reason: 'wrong-account' },
-      JSON.stringify(overrides),
+      { ok: true, email: account.email },
+      JSON.stringify(account),
     )
-    if (note) {
-      assert.equal(logged.length, 1, JSON.stringify(overrides))
-      assert.match(logged[0], note)
-      // Which organization, never whose account.
-      assert.doesNotMatch(logged[0], /testudo/i)
-    } else {
-      assert.deepEqual(logged, [], JSON.stringify(overrides))
-    }
+    // Nobody was turned away, so there's nothing to write down.
+    assert.deepEqual(logged, [], JSON.stringify(account))
   }
 })
 

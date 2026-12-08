@@ -63,7 +63,6 @@ async function start(
     ? createGoogleSignIn({
         clientId: GOOGLE_CLIENT,
         clientSecret: 'not-a-real-secret',
-        domains: config.emailDomains,
         now: () => now,
         log: () => {},
         fetch: async () => {
@@ -259,7 +258,7 @@ async function start(
   }
 }
 
-test('signing in takes a school email and the code sent to it', async (t) => {
+test('signing in takes an email address and the code sent to it', async (t) => {
   const api = await start(t)
   const browser = api.client()
 
@@ -319,11 +318,25 @@ test('a wrong code is refused', async (t) => {
   assert.equal(browser.cookie, '')
 })
 
-test('emails from anywhere else are turned away', async (t) => {
+test('an address from outside the school signs in the same way, to an account of its own', async (t) => {
   const api = await start(t)
-  const reply = await api.client().call('POST', '/api/auth/code', { email: 'someone@gmail.com' })
-  assert.equal(reply.status, 400)
-  assert.equal(reply.body.error, 'bad_email')
+  const student = await api.signIn('testudo@umd.edu', 'Testudo')
+  const guest = await api.signIn('testudo@gmail.com', 'Tess')
+
+  const me = async (browser: typeof guest) =>
+    (await browser.call<AppState>('GET', '/api/state')).body.me
+  assert.equal((await me(guest)).email, 'testudo@gmail.com')
+  assert.equal((await me(guest)).name, 'Tess')
+  assert.notEqual((await me(guest)).id, (await me(student)).id)
+})
+
+test('what isn’t an email address is turned away', async (t) => {
+  const api = await start(t)
+  for (const email of ['someone', 'someone@gmail', 'some one@gmail.com', 42]) {
+    const reply = await api.client().call('POST', '/api/auth/code', { email })
+    assert.equal(reply.status, 400, String(email))
+    assert.equal(reply.body.error, 'bad_email')
+  }
   assert.equal(api.inbox.size, 0)
 })
 
@@ -472,22 +485,37 @@ test('with a public address set, Google comes back to it and the cookies are HTT
   assert.ok(back.set.every((line) => /; Secure$/.test(line)))
 })
 
-test('an account that isn’t the school’s is sent back to try again, without a session', async (t) => {
+test('a Google account from outside the school gets in too, as an account of its own', async (t) => {
   const api = await start(t, {}, { google: true })
-  const elsewhere: Record<string, unknown>[] = [
-    { email: 'testudo@gmail.com', hd: undefined },
-    { email: 'testudo@towson.edu', hd: 'towson.edu' },
-    // Google vouches for the organization, but the address isn’t one of the school’s.
-    { email: 'testudo@alumni.example.com', hd: 'umd.edu' },
-  ]
-  for (const account of elsewhere) {
+  const user = async (account: Record<string, unknown>) => {
     const browser = api.visitor()
     const back = await browser.throughGoogle(account)
-    assert.equal(back.status, 302)
-    assert.equal(back.location, '/#signin=wrong-account', JSON.stringify(account))
-    assert.equal(browser.jar.size, 0)
-    assert.equal((JSON.parse((await browser.get('/api/session')).body) as Session).user, null)
+    assert.equal(back.location, '/', JSON.stringify(account))
+    return (JSON.parse((await browser.get('/api/session')).body) as Session).user!
   }
+
+  const student = await user({ email: 'testudo@terpmail.umd.edu' })
+  // A personal Gmail account, which belongs to no organization, and another school’s.
+  const gmail = await user({ email: 'testudo@gmail.com', hd: undefined })
+  const towson = await user({ email: 'testudo@towson.edu', hd: 'towson.edu' })
+  // Google files this one under the school, but the address isn’t one of the school’s.
+  const alumni = await user({ email: 'testudo@alumni.example.com', hd: 'umd.edu' })
+
+  assert.equal(gmail.email, 'testudo@gmail.com')
+  assert.equal(new Set([student.id, gmail.id, towson.id, alumni.id]).size, 4)
+  // The next time, the same account is there, however the address is spelled.
+  assert.equal((await user({ email: 'Testudo@Gmail.com', hd: undefined })).id, gmail.id)
+})
+
+test('a Google account with an address that can’t be used is sent back, without a session', async (t) => {
+  const api = await start(t, {}, { google: true })
+  const browser = api.visitor()
+
+  const back = await browser.throughGoogle({ email: 'testudo@localhost' })
+
+  assert.deepEqual([back.status, back.location], [302, '/#signin=failed'])
+  assert.equal(browser.jar.size, 0)
+  assert.equal((JSON.parse((await browser.get('/api/session')).body) as Session).user, null)
 })
 
 test('coming back from Google only works for the browser that left, and only once', async (t) => {
